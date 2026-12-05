@@ -23,11 +23,15 @@ def value(env, name):
     return v
 
 
+def read_secret(secrets_dir, name):
+    return (secrets_dir / name).read_text().rstrip('\n')
+
+
 def db_url(env, override, role, secret, database, port, secrets_dir):
     external = value(env, override)
     if external:
         return external
-    password = (secrets_dir / secret).read_text()
+    password = read_secret(secrets_dir, secret)
     return f'postgresql://{role}:{quote(password, safe="")}@127.0.0.1:{port}/{database}'
 
 
@@ -46,7 +50,7 @@ def build_env(env, served_name, secrets_dir, inference):
         'HOME': str(ROOT / 'openwebui'),
         'DATA_DIR': str(ROOT / 'openwebui/data'),
         'WEBUI_AUTH': 'True', 'ENABLE_SIGNUP': 'False', 'DEFAULT_USER_ROLE': 'pending',
-        'WEBUI_SECRET_KEY': (secrets_dir / 'webui-secret-key').read_text(),
+        'WEBUI_SECRET_KEY': read_secret(secrets_dir, 'webui-secret-key'),
         'DATABASE_URL': db_url(env, 'OWUI_DATABASE_URL', 'owui_app', 'pg-app-password', 'openwebui', 5432, secrets_dir),
         'VECTOR_DB': 'pgvector',
         'PGVECTOR_DB_URL': db_url(env, 'OWUI_PGVECTOR_DB_URL', 'owui_vector', 'pg-vector-password',
@@ -54,7 +58,7 @@ def build_env(env, served_name, secrets_dir, inference):
         'PGVECTOR_CREATE_EXTENSION': 'false',
         'ENABLE_OPENAI_API': 'True' if inference else 'False',
         'OPENAI_API_BASE_URLS': 'http://127.0.0.1:8000/v1' if inference else '',
-        'OPENAI_API_KEYS': (secrets_dir / 'vllm-api-key').read_text() if inference else '',
+        'OPENAI_API_KEYS': read_secret(secrets_dir, 'vllm-api-key') if inference else '',
         'ENABLE_OLLAMA_API': 'False',
         'DEFAULT_MODELS': served_name,
         'CONTENT_EXTRACTION_ENGINE': 'tika', 'TIKA_SERVER_URL': 'http://127.0.0.1:9998', 'TIKA_SERVER_VERSION': '3',

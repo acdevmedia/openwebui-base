@@ -3,6 +3,7 @@
 import importlib.machinery
 import importlib.util
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -107,7 +108,7 @@ class WebUI(unittest.TestCase):
         self.dir = tempfile.TemporaryDirectory()
         d = Path(self.dir.name)
         for name in ('webui-secret-key', 'pg-app-password', 'pg-vector-password', 'vllm-api-key'):
-            (d / name).write_text('p@ss/word:' + name)
+            (d / name).write_text('p@ss/word:' + name + '\n')  # a stray newline must not reach the URL
         self.secrets = d
 
     def tearDown(self):
@@ -145,6 +146,14 @@ class WebUI(unittest.TestCase):
 
 
 class LeaseAndCache(unittest.TestCase):
+    def test_generated_secrets_have_no_newline(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / 'secrets').mkdir()
+            subprocess.run(['bash', str(ROOT / 'scripts/init-secrets.sh')], check=True, capture_output=True,
+                           env={'PATH': os.environ['PATH'], 'OWUI_HOME': str(ROOT), 'OWUI_ROOT': d})
+            for f in (Path(d) / 'secrets').iterdir():
+                self.assertRegex(f.read_bytes().decode(), r'\A[A-Za-z0-9]{40}\Z')
+
     def test_conflict(self):
         self.assertTrue(lease.conflict({'holder': 'a', 'heartbeat': 100}, 'b', 150))
         self.assertFalse(lease.conflict({'holder': 'a', 'heartbeat': 100}, 'a', 150))

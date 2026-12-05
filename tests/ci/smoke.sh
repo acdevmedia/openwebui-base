@@ -29,6 +29,7 @@ wait_ready() { # number of READY lines expected
   local end=$((SECONDS + ${SMOKE_READY_TIMEOUT:-900}))
   until [[ $(docker logs owui 2>&1 | grep -cF 'READY (degraded: inference disabled)') -ge $1 ]]; do
     [[ $(docker inspect -f '{{.State.Running}}' owui) == true ]] || fail "container exited during startup"
+    ! docker logs owui 2>&1 | grep -qE 'Open WebUI was not started|inference never became ready' || fail "Open WebUI gave up during startup"
     (( SECONDS < end )) || fail "not ready in time"
     sleep 10
   done

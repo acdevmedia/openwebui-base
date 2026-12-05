@@ -37,7 +37,7 @@ def check(name, key):
 
 def main():
     name = sys.argv[1]
-    key = open(os.path.join(os.environ.get('OWUI_ROOT', '/workspace'), 'secrets/vllm-api-key')).read()
+    key = open(os.path.join(os.environ.get('OWUI_ROOT', '/workspace'), 'secrets/vllm-api-key')).read().rstrip('\n')
     deadline = time.time() + int(os.environ.get('OWUI_INFERENCE_TIMEOUT', '3600'))
     while time.time() < deadline:
         try:
