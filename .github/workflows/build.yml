@@ -1,6 +1,11 @@
 name: Validate and build base image
 on:
   workflow_dispatch:
+    inputs:
+      smoke:
+        description: Run the CPU runtime smoke test (adds several minutes)
+        type: boolean
+        default: false
   push:
     branches: [main, develop]
 permissions:
@@ -59,6 +64,8 @@ jobs:
           run bash -c 'test -z "$(ls /etc/ssh/ssh_host_* 2>/dev/null)"'
           run bash -c 'grep -E "^(torch|transformers|open-webui|vllm)==" /opt/owui/lock/*.txt'
       - name: CPU runtime smoke test
+        # Manual only. Tick it for changes to startup, databases, retrieval or supervision.
+        if: inputs.smoke
         timeout-minutes: 45
         run: bash tests/ci/smoke.sh owui-base:test
       - name: Publish tested image

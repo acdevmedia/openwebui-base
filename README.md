@@ -62,4 +62,4 @@ BGE-M3 and BGE reranker v2-m3 are downloaded at pinned revisions, and Open WebUI
 
 ## Development
 
-Builds and runtime tests run in GitHub Actions. Static checks: `python3 tests/test_manifest.py`, `bash tests/test_static.sh`, `bash tests/test_secrets_absent.sh`. `compose.yaml` is for local service development on a machine with the resources for it.
+Builds run in GitHub Actions. The CPU runtime smoke test does not run on push: start the workflow manually with **smoke** ticked after changing startup, databases, retrieval or supervision. Static checks: `python3 tests/test_manifest.py`, `bash tests/test_static.sh`, `bash tests/test_secrets_absent.sh`. `compose.yaml` is for local service development on a machine with the resources for it.
