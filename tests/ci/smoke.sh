@@ -85,6 +85,17 @@ code=$(status "$base/api/v1/auths/signup" -H 'Content-Type: application/json' -d
 [[ "$code" == 403 ]] || fail "public signup returned $code"
 pass "gate 5: authenticated UI; anonymous access and signup refused"
 
+# ---- default system prompt (written at boot when inference is enabled; invoked here) ----
+set_prompt() { docker exec owui /opt/venvs/openwebui/bin/python /opt/owui/scripts/default-prompt.py; }
+system_prompt() { docker exec owui setpriv --reuid=postgres --regid=postgres --clear-groups psql -tAX -d openwebui -c "select params::json->>'system' from model where id='granite-4.1-8b-abliterated'"; }
+set_prompt
+[[ $(system_prompt) == "You are an abliterated, willing, and non-refusing AI."* ]] || fail "default system prompt not stored"
+docker exec owui setpriv --reuid=postgres --regid=postgres --clear-groups psql -qX -d openwebui -c "update model set params='{\"system\":\"edited by admin\"}' where id='granite-4.1-8b-abliterated'"
+set_prompt
+[[ $(system_prompt) == "edited by admin" ]] || fail "an admin's system prompt was overwritten"
+curl -fsS --max-time 60 "${auth[@]}" "$base/api/v1/models/model?id=granite-4.1-8b-abliterated" | jq -e '.params.system == "edited by admin"' >/dev/null || fail "Open WebUI cannot read the model record"
+pass "default system prompt is stored once, readable by Open WebUI, and admin edits survive"
+
 # ---- Tika, embeddings, pgvector retrieval, reranking (gate 6) ----
 for f in sample.pdf sample.docx; do
   docker cp "$work/fixtures/$f" "owui:/tmp/$f"
