@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from vllm.entrypoints.openai.cli_args import make_arg_parser
+from vllm.entrypoints.common.cli_args import make_arg_parser
 from vllm.utils.argparse_utils import FlexibleArgumentParser
 from vllm.v1.attention.backends.registry import AttentionBackendEnum
 
