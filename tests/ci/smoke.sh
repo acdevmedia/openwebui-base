@@ -24,7 +24,9 @@ diagnose() {
   docker exec owui /command/s6-rc -a list 2>&1 || true
 }
 cleanup() { code=$?; if (( code )); then diagnose; echo "----- last container logs -----"; docker logs owui 2>&1 | tail -200; fi
-  [[ -n "$follower" ]] && kill "$follower" 2>/dev/null; docker rm -f owui >/dev/null 2>&1 || true; }
+  if [[ -n "$follower" ]]; then kill "$follower" 2>/dev/null || true; fi
+  docker rm -f owui >/dev/null 2>&1 || true
+  exit "$code"; }
 trap cleanup EXIT
 
 wait_ready() { # number of READY lines expected
