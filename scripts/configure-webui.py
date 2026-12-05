@@ -112,7 +112,6 @@ def owned_values(webui, machines):
         'rag.reranking_model': webui['RAG_RERANKING_MODEL'],
         'web.search.engine': 'searxng',
         'web.search.searxng_query_url': webui['SEARXNG_QUERY_URL'],
-        'machines.connections': machines,
         'ui.default_models': webui['DEFAULT_MODELS'],
         'ui.enable_signup': False,
     }
@@ -123,6 +122,11 @@ def owned_values(webui, machines):
             'openai.api_keys': [webui['OPENAI_API_KEYS']],
         })
     return owned
+
+
+def merge_machines(stored, ours):
+    """The deployment owns only its own terminal entry; connections added in the admin screen stay."""
+    return [c for c in stored or [] if c.get('id') != 'open-terminal'] + ours
 
 
 def plan_updates(stored, owned, embedding, allow_embedding_change):
@@ -147,7 +151,9 @@ def reconcile(webui, machines, env):
         if has_config:
             cur.execute('SELECT key, value FROM config')
             stored = dict(cur.fetchall())
-            updates = plan_updates(stored, owned_values(webui, machines), webui['RAG_EMBEDDING_MODEL'],
+            owned = owned_values(webui, machines)
+            owned['machines.connections'] = merge_machines(stored.get('machines.connections'), machines)
+            updates = plan_updates(stored, owned, webui['RAG_EMBEDDING_MODEL'],
                                    env.get('OWUI_ALLOW_EMBEDDING_CHANGE') == 'true')
             for key, new in updates.items():
                 cur.execute('UPDATE config SET value = %s::json, updated_at = extract(epoch from now())::bigint '

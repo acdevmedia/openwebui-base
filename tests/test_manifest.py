@@ -148,6 +148,13 @@ class WebUI(unittest.TestCase):
             cfg.plan_updates(stored, owned, model, False)
         self.assertEqual(cfg.plan_updates(stored, owned, model, True)['rag.embedding_model'], model)
 
+    def test_admin_added_terminals_survive(self):
+        mine = {'id': 'abc', 'url': 'u'}
+        ours = {'id': 'open-terminal', 'url': 'x'}
+        self.assertEqual(cfg.merge_machines([mine, ours], []), [mine])
+        self.assertEqual(cfg.merge_machines([mine], [ours]), [mine, ours])
+        self.assertEqual(cfg.merge_machines(None, []), [])
+
     def test_admin_fails_closed(self):
         for env in ({}, {'WEBUI_ADMIN_EMAIL': 'a@b.c', 'WEBUI_ADMIN_PASSWORD': 'short'},
                     {'WEBUI_ADMIN_EMAIL': 'a@b.c', 'WEBUI_ADMIN_PASSWORD': '{{ RUNPOD_SECRET_OPENWEBUI_ADMIN_PASSWORD }}'}):
