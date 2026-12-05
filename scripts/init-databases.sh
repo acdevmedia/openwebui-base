@@ -5,6 +5,8 @@ source "${OWUI_HOME:-/opt/owui}/scripts/lib.sh"
 
 as_pg() { setpriv --reuid=postgres --regid=postgres --init-groups env -i PATH="$PGBIN:$PATH" LANG=C.UTF-8 "$@"; }
 
+stop_temp() { as_pg pg_ctl -D "$running_data" -m fast -w stop >/dev/null; }
+
 init_instance() { # instance port db:role...
   local instance=$1 port=$2; shift 2
   local data; data=$(pg_datadir "$instance")
@@ -34,7 +36,8 @@ CONF
   install -m 600 -o postgres -g postgres /run/owui/pg_hba.conf "$data/pg_hba.conf"
 
   as_pg pg_ctl -D "$data" -w -t 120 -o "-c listen_addresses=''" start >/dev/null
-  trap "as_pg pg_ctl -D '$data' -m fast -w stop >/dev/null" EXIT
+  running_data=$data
+  trap stop_temp EXIT
   local pair db role pwfile
   for pair in "$@"; do
     db=${pair%%:*}; role=${pair#*:}

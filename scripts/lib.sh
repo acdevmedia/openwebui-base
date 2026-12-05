@@ -1,4 +1,5 @@
 # Shared shell helpers. Sourced, not executed.
+# shellcheck disable=SC2034  # variables are used by the scripts that source this file
 set -Eeuo pipefail
 
 OWUI_HOME="${OWUI_HOME:-/opt/owui}"
