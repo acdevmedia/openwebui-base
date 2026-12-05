@@ -12,14 +12,24 @@ base=http://127.0.0.1:18080
 
 pass() { echo "PASS: $*"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
-cleanup() { code=$?; if (( code )); then echo "----- container logs -----"; docker logs owui 2>&1 | tail -400; fi; docker rm -f owui >/dev/null 2>&1 || true; }
+follower=
+# Container logs are streamed live; they hold no secrets (asserted below).
+follow() { if [[ -n "$follower" ]]; then kill "$follower" 2>/dev/null || true; fi; docker logs -f --since "${1:-0}" owui 2>&1 | sed -u 's/^/  | /' & follower=$!; }
+diagnose() {
+  echo "----- diagnostics -----"
+  docker exec owui ps -eo user,pid,etime,stat,args --sort=pid 2>&1 | cut -c1-220 || true
+  docker exec owui ss -ltnp 2>&1 || true
+  docker exec owui /command/s6-rc -a list 2>&1 || true
+}
+cleanup() { code=$?; if (( code )); then diagnose; echo "----- last container logs -----"; docker logs owui 2>&1 | tail -200; fi
+  [[ -n "$follower" ]] && kill "$follower" 2>/dev/null; docker rm -f owui >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
 wait_ready() { # number of READY lines expected
-  local end=$((SECONDS + 1800))
+  local end=$((SECONDS + ${SMOKE_READY_TIMEOUT:-900}))
   until [[ $(docker logs owui 2>&1 | grep -cF 'READY (degraded: inference disabled)') -ge $1 ]]; do
     [[ $(docker inspect -f '{{.State.Running}}' owui) == true ]] || fail "container exited during startup"
-    (( SECONDS < end )) || fail "not ready within 30 minutes"
+    (( SECONDS < end )) || fail "not ready in time"
     sleep 10
   done
 }
@@ -28,6 +38,7 @@ docker run -d --name owui --hostname owui-ci -v "$ws:/workspace" \
   -p 127.0.0.1:15432:5432 -p 127.0.0.1:18080:8080 \
   -e OWUI_INFERENCE=disabled -e WEBUI_ADMIN_EMAIL=ci@example.com -e WEBUI_ADMIN_PASSWORD="$admin_password" \
   -e PG_ALLOWED_CIDRS=172.16.0.0/12 -e RUNPOD_API_KEY=dummy-must-be-scrubbed "$image" >/dev/null
+follow
 wait_ready 1
 pass "gate 1: CPU services started"
 ! docker logs owui 2>&1 | grep -qE '\] READY: ' || fail "reported plain READY with inference disabled"
@@ -132,6 +143,7 @@ docker logs owui 2>&1 | grep -q 'database system is shut down' || fail "PostgreS
 sudo test ! -e "$ws/postgres/.lease" || fail "database lease not released"
 before=$(docker logs owui 2>&1 | grep -c 'downloading ' || true)
 docker start owui >/dev/null
+follow "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 wait_ready 2
 after=$(docker logs owui 2>&1 | grep -c 'downloading ' || true)
 [[ "$before" == "$after" ]] || fail "models were downloaded again after restart"

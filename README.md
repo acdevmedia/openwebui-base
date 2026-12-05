@@ -4,7 +4,7 @@ Shared infrastructure for the model-specific `openwebui-<model>-abliterated` tem
 
 - **Image:** `ghcr.io/acdevmedia/openwebui-base:vllm-0.34.0-owui-0.13.5` (moving) and `sha-<commit>` (pin this).
 - **Status:** see [validation](docs/VALIDATION.md). CPU services are tested in GitHub Actions. Nothing has run on a GPU or on Runpod yet.
-- **Models:** child repos add only a `model.yaml`. First one: [openwebui-granite-abliterated](https://github.com/acdevmedia/openwebui-granite-abliterated).
+- **Models:** child repos add only a `model.yaml` and publish `openwebui-<model>-abliterated:<model version>`. First one: [openwebui-granite-abliterated](https://github.com/acdevmedia/openwebui-granite-abliterated).
 
 Abliterated models have reduced refusal behaviour. Keep sign-up closed and give accounts only to people you trust.
 

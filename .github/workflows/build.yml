@@ -54,6 +54,7 @@ jobs:
           run bash -c 'test -z "$(ls /etc/ssh/ssh_host_* 2>/dev/null)"'
           run bash -c 'grep -E "^(torch|transformers|open-webui|vllm)==" /opt/owui/lock/*.txt'
       - name: CPU runtime smoke test
+        timeout-minutes: 45
         run: bash tests/ci/smoke.sh owui-base:test
       - name: Publish tested image
         if: github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/main'
