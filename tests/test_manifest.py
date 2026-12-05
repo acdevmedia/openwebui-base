@@ -118,6 +118,8 @@ class WebUI(unittest.TestCase):
         env, machines = cfg.build_env({'RUNPOD_API_KEY': 'x'}, 'granite', self.secrets, True)
         self.assertIn('p%40ss%2Fword%3Apg-app-password@127.0.0.1:5432/openwebui', env['DATABASE_URL'])
         self.assertEqual(env['VECTOR_DB'], 'pgvector')
+        self.assertTrue(env['RAG_EMBEDDING_MODEL'].endswith('models--BAAI--bge-m3/snapshots/' + dl.EMBEDDING['revision']))
+        self.assertTrue(env['RAG_RERANKING_MODEL'].endswith(dl.RERANKER['revision']))
         self.assertEqual(env['ENABLE_CODE_EXECUTION'], 'False')
         self.assertEqual(machines, [])
         self.assertNotIn('RUNPOD_API_KEY', env)
@@ -131,12 +133,13 @@ class WebUI(unittest.TestCase):
     def test_reconcile_plan(self):
         env, machines = cfg.build_env({}, 'granite', self.secrets, True)
         owned = cfg.owned_values(env, machines)
-        stored = {'ui.enable_signup': True, 'web.search.enable': False, 'rag.embedding_model': 'BAAI/bge-m3'}
-        self.assertEqual(cfg.plan_updates(stored, owned, 'BAAI/bge-m3', False), {'ui.enable_signup': False})
+        model = env['RAG_EMBEDDING_MODEL']
+        stored = {'ui.enable_signup': True, 'web.search.enable': False, 'rag.embedding_model': model}
+        self.assertEqual(cfg.plan_updates(stored, owned, model, False), {'ui.enable_signup': False})
         stored['rag.embedding_model'] = 'other'
         with self.assertRaises(ValueError):
-            cfg.plan_updates(stored, owned, 'BAAI/bge-m3', False)
-        self.assertEqual(cfg.plan_updates(stored, owned, 'BAAI/bge-m3', True)['rag.embedding_model'], 'BAAI/bge-m3')
+            cfg.plan_updates(stored, owned, model, False)
+        self.assertEqual(cfg.plan_updates(stored, owned, model, True)['rag.embedding_model'], model)
 
     def test_admin_fails_closed(self):
         for env in ({}, {'WEBUI_ADMIN_EMAIL': 'a@b.c', 'WEBUI_ADMIN_PASSWORD': 'short'},

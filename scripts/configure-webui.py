@@ -35,6 +35,20 @@ def db_url(env, override, role, secret, database, port, secrets_dir):
     return f'postgresql://{role}:{quote(password, safe="")}@127.0.0.1:{port}/{database}'
 
 
+def rag_model_paths():
+    """Snapshot directories of the pinned embedding and reranker models.
+
+    WebUI gets paths rather than repo names: by name, huggingface_hub rejects our selective
+    snapshots as incomplete in offline mode. A path is loaded as it is.
+    """
+    import importlib.util
+    spec = importlib.util.spec_from_file_location('download_model', Path(__file__).with_name('download-model.py'))
+    dl = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(dl)
+    cache = ROOT / 'models/embeddings'
+    return str(dl.snapshot_dir(cache, dl.EMBEDDING)), str(dl.snapshot_dir(cache, dl.RERANKER))
+
+
 def build_env(env, served_name, secrets_dir, inference):
     port = 5433 if env.get('PG_VECTOR_SEPARATE') == 'true' else 5432
     machines = []
@@ -46,6 +60,7 @@ def build_env(env, served_name, secrets_dir, inference):
                      'auth_type': 'bearer', 'config': {'access_grants': []}}]
     elif url or key:
         print('[configure] WARNING: set both OPEN_TERMINAL_URL and OPEN_TERMINAL_API_KEY; terminal not configured')
+    embedding, reranker = rag_model_paths()
     result = {
         'HOME': str(ROOT / 'openwebui'),
         'DATA_DIR': str(ROOT / 'openwebui/data'),
@@ -62,8 +77,8 @@ def build_env(env, served_name, secrets_dir, inference):
         'ENABLE_OLLAMA_API': 'False',
         'DEFAULT_MODELS': served_name,
         'CONTENT_EXTRACTION_ENGINE': 'tika', 'TIKA_SERVER_URL': 'http://127.0.0.1:9998', 'TIKA_SERVER_VERSION': '3',
-        'RAG_EMBEDDING_ENGINE': '', 'RAG_EMBEDDING_MODEL': 'BAAI/bge-m3',
-        'RAG_RERANKING_ENGINE': '', 'RAG_RERANKING_MODEL': 'BAAI/bge-reranker-v2-m3',
+        'RAG_EMBEDDING_ENGINE': '', 'RAG_EMBEDDING_MODEL': embedding,
+        'RAG_RERANKING_ENGINE': '', 'RAG_RERANKING_MODEL': reranker,
         'RAG_EMBEDDING_MODEL_AUTO_UPDATE': 'False', 'RAG_RERANKING_MODEL_AUTO_UPDATE': 'False',
         'ENABLE_RAG_HYBRID_SEARCH': 'True',
         'SENTENCE_TRANSFORMERS_HOME': str(ROOT / 'models/embeddings'),

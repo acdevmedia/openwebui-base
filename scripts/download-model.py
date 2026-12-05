@@ -113,6 +113,7 @@ def fetch(cache, spec, token, attempts=5):
 
 
 def main():
+    sys.dont_write_bytecode = True
     token = os.environ.get('HF_TOKEN') or None
     if token and token.lstrip().startswith('{{'):
         token = None

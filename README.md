@@ -40,6 +40,10 @@ Each overrides the manifest and is validated at startup: `MODEL_ID`, `MODEL_REVI
 - `KV_CACHE_DTYPE=fp8` halves KV memory; check output quality first. `KV_OFFLOAD_GIB` adds a CPU-RAM tier for cached prefixes.
 - None of these have been benchmarked here yet.
 
+## Embedding and reranker
+
+BGE-M3 and BGE reranker v2-m3 are downloaded at pinned revisions, and Open WebUI is given their snapshot directories, so the admin screen shows paths under `/workspace/models/embeddings/`. Changing the embedding model requires reindexing.
+
 ## Manifest
 
 `schemas/model.schema.json`; example in `examples/granite.model.yaml`. Only the vLLM engine is built. The schema reserves `llamacpp` for GGUF models, which this image refuses to start.

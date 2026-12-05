@@ -65,6 +65,8 @@ rejected owui_app "$app_pw" openwebui disable
 [[ $(q owui_app "$app_pw" openwebui require 'select rolsuper from pg_roles where rolname=current_user') == f ]] || fail "app role is superuser"
 pass "gate 2: TLS access with distinct credentials; unauthorised access rejected; pgvector works"
 
+! docker logs owui 2>&1 | grep -qE 'Error loading SentenceTransformer|CrossEncoder: |No embedding model is loaded' || fail "embedding or reranker model did not load"
+
 # ---- authentication (gate 5) ----
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
 [[ $(status "$base/api/models") =~ ^40[13]$ ]] || fail "/api/models open without a token"
