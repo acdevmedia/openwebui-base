@@ -109,7 +109,7 @@ else echo "::warning::gate 7: SearXNG answered but returned 0 results (engines m
 # Container root has no CAP_SYS_PTRACE, so each service's environment is read as its own user.
 checked=0
 for user in owui searxng tika postgres; do
-  out=$(docker exec -u "$user" owui bash -c '
+  out=$(docker exec -u "$user" owui env -i /bin/bash -c '
     n=0
     for p in /proc/[0-9]*; do
       [[ -O $p && $p != /proc/$$ ]] || continue
