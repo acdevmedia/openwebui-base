@@ -15,13 +15,13 @@ pass() { echo "PASS: $*"; }
 logged() { local text; text=$(docker logs "${@:2}" owui 2>&1); grep -qE -- "$1" <<< "$text"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 follower=
+# --init puts another init at PID 1, as Runpod does.
 # Container logs are streamed live; they hold no secrets (asserted below).
 follow() { if [[ -n "$follower" ]]; then kill "$follower" 2>/dev/null || true; fi; docker logs -f --since "${1:-0}" owui 2>&1 | sed -u 's/^/  | /' & follower=$!; }
 diagnose() {
   echo "----- diagnostics -----"
   docker exec owui ps -eo user,pid,etime,stat,args --sort=pid 2>&1 | cut -c1-220 || true
   docker exec owui ss -ltnp 2>&1 || true
-  docker exec owui /command/s6-rc -a list 2>&1 || true
 }
 cleanup() { code=$?; if (( code )); then diagnose; echo "----- last container logs -----"; docker logs owui 2>&1 | tail -200; fi
   if [[ -n "$follower" ]]; then kill "$follower" 2>/dev/null || true; fi
@@ -39,13 +39,14 @@ wait_ready() { # number of READY lines expected
   done
 }
 
-docker run -d --name owui --hostname owui-ci -v "$ws:/workspace" \
+docker run -d --init --name owui --hostname owui-ci -v "$ws:/workspace" \
   -p 127.0.0.1:15432:5432 -p 127.0.0.1:18080:8080 \
   -e OWUI_INFERENCE=disabled -e WEBUI_ADMIN_EMAIL=ci@example.com -e WEBUI_ADMIN_PASSWORD="$admin_password" \
   -e PG_ALLOWED_CIDRS=172.16.0.0/12 -e RUNPOD_API_KEY=dummy-must-be-scrubbed "$image" >/dev/null
 follow
 wait_ready 1
-pass "gate 1: CPU services started"
+[[ $(docker exec owui cat /proc/1/comm) != python3 ]] || fail "test is not reproducing a foreign PID 1"
+pass "gate 1: CPU services started (supervisor is not PID 1)"
 ! logged '\] READY: ' || fail "reported plain READY with inference disabled"
 
 # ---- databases (gate 2) ----

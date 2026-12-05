@@ -7,7 +7,6 @@
 | SearXNG (commit e734a72f) | AGPL-3.0-or-later | Unmodified source is included at `/opt/searxng`; upstream https://github.com/searxng/searxng |
 | Apache Tika 3.4.0 | Apache-2.0 | |
 | PostgreSQL 18, pgvector 0.8.7 | PostgreSQL License | |
-| s6-overlay | ISC | |
 | Open Terminal (compose only) | MIT | |
 | BAAI/bge-m3 | MIT | Downloaded at runtime |
 | BAAI/bge-reranker-v2-m3 | Apache-2.0 | Downloaded at runtime |

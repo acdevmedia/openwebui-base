@@ -63,8 +63,7 @@ def run():
     while True:
         if conflict(read(), holder(), time.time()):
             print('[pg-lease] ERROR: another pod took the database lease; shutting down', file=sys.stderr)
-            os.system('/run/s6/basedir/bin/halt')
-            return 1
+            return 99  # the supervisor stops everything
         write()
         time.sleep(INTERVAL)
 

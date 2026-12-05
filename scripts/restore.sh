@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# restore.sh DUMPFILE DATABASE --yes     (stop Open WebUI first: s6-svc -d /run/service/openwebui)
+# restore.sh DUMPFILE DATABASE --yes     (stop Open WebUI first: /opt/owui/scripts/supervisor.py stop openwebui)
 SERVICE=restore
 source "${OWUI_HOME:-/opt/owui}/scripts/lib.sh"
 [[ $# -eq 3 && "$3" == --yes ]] || die "usage: restore.sh DUMPFILE DATABASE --yes (replaces objects in DATABASE)"

@@ -1,2 +1,0 @@
-#!/command/with-contenv bash
-exec /opt/owui/scripts/start-tika.sh

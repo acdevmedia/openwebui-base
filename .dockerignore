@@ -1,7 +1,5 @@
 *
 !Dockerfile
-!rootfs/
-!rootfs/**
 !scripts/
 !scripts/**
 !schemas/

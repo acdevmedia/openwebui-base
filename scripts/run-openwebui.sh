@@ -3,7 +3,7 @@ SERVICE=openwebui
 source "${OWUI_HOME:-/opt/owui}/scripts/lib.sh"
 exec 2>&1
 # A configuration problem keeps WebUI down but leaves the databases and other services reachable.
-stay_down() { log "ERROR: $*"; s6-svc -O . 2>/dev/null || true; exit 1; }
+stay_down() { log "ERROR: $*"; exit 125; }
 
 wait_pg() { # port
   local end=$((SECONDS + 300))

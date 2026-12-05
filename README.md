@@ -2,7 +2,7 @@
 
 ![Open WebUI base](docs/banner.png)
 
-Shared infrastructure for the model-specific `openwebui-<model>-abliterated` templates: Open WebUI 0.13.5, vLLM 0.34.0, PostgreSQL 18 with pgvector 0.8.7, Apache Tika 3.4.0, SearXNG, BGE-M3 embeddings and BGE reranker (CPU), supervised by s6-overlay in one container. Model weights download on first start, never at build time.
+Shared infrastructure for the model-specific `openwebui-<model>-abliterated` templates: Open WebUI 0.13.5, vLLM 0.34.0, PostgreSQL 18 with pgvector 0.8.7, Apache Tika 3.4.0, SearXNG, BGE-M3 embeddings and BGE reranker (CPU), run by a small built-in supervisor in one container. Model weights download on first start, never at build time.
 
 - **Image:** `ghcr.io/acdevmedia/openwebui-base:vllm-0.34.0-owui-0.13.5` (moving) and `sha-<commit>` (pin this).
 - **Status:** CPU services are tested in GitHub Actions. Nothing has run on a GPU or on Runpod yet.
@@ -53,7 +53,7 @@ BGE-M3 and BGE reranker v2-m3 are downloaded at pinned revisions, and Open WebUI
 ## Operations
 
 - Health: `healthcheck.sh live|ready` in `/opt/owui/bin/`.
-- Backup: `/opt/owui/bin/backup.sh` writes `pg_dump -Fc` files to `/workspace/backups/`. Restore: `restore.sh <file> <database> --yes` with Open WebUI stopped (`/command/s6-svc -d /run/service/openwebui`). Uploads live in `/workspace/openwebui/data`; copy that directory too.
+- Backup: `/opt/owui/bin/backup.sh` writes `pg_dump -Fc` files to `/workspace/backups/`. Restore: `restore.sh <file> <database> --yes` with Open WebUI stopped (`/opt/owui/scripts/supervisor.py stop openwebui`, and `start` afterwards). Uploads live in `/workspace/openwebui/data`; copy that directory too.
 - Rollback: point the pod or template at the previous `sha-<commit>` tag. If a newer Open WebUI migrated the database, restore the backup taken before the upgrade.
 
 ## Storage

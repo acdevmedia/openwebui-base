@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -26,6 +27,7 @@ hba = load('hba', 'pg-hba.py')
 cfg = load('cfg', 'configure-webui.py')
 lease = load('lease', 'pg-lease.py')
 dl = load('dl', 'download-model.py')
+sup = load('sup', 'supervisor.py')
 GRANITE = ROOT / 'examples/granite.model.yaml'
 
 
@@ -175,6 +177,48 @@ class LeaseAndCache(unittest.TestCase):
             self.assertTrue(dl.complete(cache, spec))
             (snap / 'x').write_text('1')
             self.assertFalse(dl.complete(cache, spec))
+
+
+class Supervise(unittest.TestCase):
+    """Real processes, tiny shell commands; no application services."""
+
+    def run_table(self, services, until, timeout=10):
+        s = sup.Supervisor(services, grace=3, restart_delay=0.05)
+        end = time.time() + timeout
+        while not s.stopping and time.time() < end and not until(s):
+            s.reap()
+            s.start_ready()
+            time.sleep(0.02)
+        s.halt()
+        s.shutdown()
+        return s
+
+    def test_order_restart_limit_and_reverse_shutdown(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d, 'log')
+            sh = lambda c: ['bash', '-c', c.replace('OUT', str(out))]
+            long = lambda n: sh(f'trap "echo stop-{n} >> OUT; exit 0" TERM; echo up-{n} >> OUT; while :; do sleep 0.05; done')
+            services = [sup.Service('init', sh('echo init >> OUT'), 'oneshot'),
+                        sup.Service('db', long('db'), deps=['init']),
+                        sup.Service('web', long('web'), deps=['db']),
+                        sup.Service('bad', sh('echo bad >> OUT; exit 1'), deps=['init'], max_fast_failures=3),
+                        sup.Service('off', sh('exit 0'), deps=['init'])]
+            s = self.run_table(services, lambda s: s.services['bad'].state == 'off' and 'up-web' in out.read_text() if out.exists() else False)
+            lines = out.read_text().split()
+            self.assertEqual(lines[0], 'init')
+            self.assertEqual(lines.count('bad'), 3)
+            self.assertLess(lines.index('stop-web'), lines.index('stop-db'))
+            self.assertEqual(s.exit_code, 0)
+
+    def test_failed_oneshot_and_halt_stop_everything(self):
+        for service in (sup.Service('x', ['false'], 'oneshot'), sup.Service('x', ['bash', '-c', 'exit 99'])):
+            s = self.run_table([service, sup.Service('y', ['true'], deps=['x'])], lambda s: False)
+            self.assertEqual(s.exit_code, 1)
+
+    def test_real_table_is_consistent(self):
+        sup.Supervisor(sup.table())
+        for service in sup.table():
+            self.assertTrue((ROOT / 'scripts' / service.argv[-1 if service.argv[-1].endswith(('.sh', '.py')) else -2].rsplit('/', 1)[1]).is_file())
 
 
 if __name__ == '__main__':

@@ -6,7 +6,6 @@ exec 2>&1
 key=$(env_value PUBLIC_KEY)
 if [[ -z "$key" ]]; then
   log "PUBLIC_KEY not set; sshd not started"
-  s6-svc -O . 2>/dev/null || true
   exit 0
 fi
 install -d -m 700 /root/.ssh "$SECRETS/ssh" /run/sshd

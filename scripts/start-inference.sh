@@ -4,7 +4,6 @@ source "${OWUI_HOME:-/opt/owui}/scripts/lib.sh"
 exec 2>&1
 if ! inference_enabled; then
   log "inference disabled; vLLM not started"
-  s6-svc -O . 2>/dev/null || true
   exit 0
 fi
 engine=$("$OWUI_HOME/bin/owui-manifest" get "$MANIFEST" inference.engine)

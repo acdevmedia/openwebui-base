@@ -1,3 +1,0 @@
-#!/command/with-contenv bash
-exec 2>&1
-exec env -i PATH="$PATH" RUNPOD_POD_ID="${RUNPOD_POD_ID:-}" OWUI_INSTANCE_ID="${OWUI_INSTANCE_ID:-}" OWUI_ROOT="${OWUI_ROOT:-/workspace}" /usr/bin/python3 -u /opt/owui/scripts/pg-lease.py run

@@ -9,7 +9,6 @@ wanted() {
   else local_app_db || { local_vector_db && ! vector_separate; }; fi
 }
 if ! wanted; then
-  s6-svc -O . 2>/dev/null || true
   exit 0
 fi
 exec setpriv --reuid=postgres --regid=postgres --init-groups env -i PATH="$PGBIN:/usr/bin:/bin" LANG=C.UTF-8 "$PGBIN/postgres" -D "$data"

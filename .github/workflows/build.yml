@@ -50,7 +50,12 @@ jobs:
           run cat /opt/owui/vllm-attention-backends.txt
           run /usr/lib/postgresql/18/bin/postgres --version
           run java -jar /opt/tika/tika-server.jar --version || true
-          run bash -c 'test -z "$(find / -xdev \( -name "*.safetensors" -o -name "*.gguf" -o -name pytorch_model.bin \) -size +1M)"' && echo "no model weights in the image"
+          # Weights are gigabytes. Small library fixtures with these extensions are listed, not rejected.
+          found=$(docker run --rm --entrypoint bash owui-base:test -c 'find / -xdev \( -name "*.safetensors" -o -name "*.gguf" -o -name pytorch_model.bin \) -size +1M -printf "%s %p\n"')
+          echo "weight-like files over 1 MB: ${found:-none}"
+          big=$(awk '$1 > 100000000' <<< "$found")
+          [[ -z "$big" ]] || { echo "model weights in the image: $big"; exit 1; }
+          echo "no model weights in the image"
           run bash -c 'test -z "$(ls /etc/ssh/ssh_host_* 2>/dev/null)"'
           run bash -c 'grep -E "^(torch|transformers|open-webui|vllm)==" /opt/owui/lock/*.txt'
       - name: CPU runtime smoke test

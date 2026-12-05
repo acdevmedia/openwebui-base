@@ -3,7 +3,6 @@ SERVICE=hub
 source "${OWUI_HOME:-/opt/owui}/scripts/lib.sh"
 exec 2>&1
 if [[ -z "${PORT_HEALTH:-}" ]]; then
-  s6-svc -O . 2>/dev/null || true
   exit 0
 fi
 for p in "${PORT:-8081}" "$PORT_HEALTH"; do
