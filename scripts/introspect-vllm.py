@@ -1,8 +1,12 @@
 #!/usr/bin/env python3
 """Record, at image build time, the flags and attention backends the installed vLLM really has."""
-import argparse
+import os
 import sys
 from pathlib import Path
+
+# The build host has no GPU. vLLM's own CPU target lets the parser compute its defaults;
+# the flag names and the backend registry are the same. This affects this build step only.
+os.environ['VLLM_TARGET_DEVICE'] = 'cpu'
 
 from vllm.entrypoints.common.cli_args import make_arg_parser
 from vllm.utils.argparse_utils import FlexibleArgumentParser
