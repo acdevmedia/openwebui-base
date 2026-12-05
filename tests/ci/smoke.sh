@@ -11,6 +11,8 @@ admin_password=$(openssl rand -hex 16); echo "::add-mask::$admin_password"
 base=http://127.0.0.1:18080
 
 pass() { echo "PASS: $*"; }
+# Search the whole log. Piping into `grep -q` under pipefail fails when grep matches early.
+logged() { local text; text=$(docker logs "${@:2}" owui 2>&1); grep -qE -- "$1" <<< "$text"; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 follower=
 # Container logs are streamed live; they hold no secrets (asserted below).
@@ -29,7 +31,7 @@ wait_ready() { # number of READY lines expected
   local end=$((SECONDS + ${SMOKE_READY_TIMEOUT:-900}))
   until [[ $(docker logs owui 2>&1 | grep -cF 'READY (degraded: inference disabled)') -ge $1 ]]; do
     [[ $(docker inspect -f '{{.State.Running}}' owui) == true ]] || fail "container exited during startup"
-    ! docker logs owui 2>&1 | grep -qE 'Open WebUI was not started|inference never became ready' || fail "Open WebUI gave up during startup"
+    ! logged 'Open WebUI was not started|inference never became ready' || fail "Open WebUI gave up during startup"
     (( SECONDS < end )) || fail "not ready in time"
     sleep 10
   done
@@ -42,7 +44,7 @@ docker run -d --name owui --hostname owui-ci -v "$ws:/workspace" \
 follow
 wait_ready 1
 pass "gate 1: CPU services started"
-! docker logs owui 2>&1 | grep -qE '\] READY: ' || fail "reported plain READY with inference disabled"
+! logged '\] READY: ' || fail "reported plain READY with inference disabled"
 
 # ---- databases (gate 2) ----
 secret() { docker exec owui cat "/workspace/secrets/$1"; }
@@ -65,7 +67,7 @@ rejected owui_app "$app_pw" openwebui disable
 [[ $(q owui_app "$app_pw" openwebui require 'select rolsuper from pg_roles where rolname=current_user') == f ]] || fail "app role is superuser"
 pass "gate 2: TLS access with distinct credentials; unauthorised access rejected; pgvector works"
 
-! docker logs owui 2>&1 | grep -qE 'Error loading SentenceTransformer|CrossEncoder: |No embedding model is loaded' || fail "embedding or reranker model did not load"
+! logged 'Error loading SentenceTransformer|CrossEncoder: |No embedding model is loaded' || fail "embedding or reranker model did not load"
 
 # ---- authentication (gate 5) ----
 status() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
@@ -143,7 +145,7 @@ pass "gate 2: pg_dump backup and restore of both databases"
 # ---- clean shutdown and restart (gates 1 and 9) ----
 fingerprint() { openssl x509 -in "$1" -noout -fingerprint -sha256; }
 docker stop -t 90 owui >/dev/null
-docker logs owui 2>&1 | grep -q 'database system is shut down' || fail "PostgreSQL did not shut down cleanly"
+logged 'database system is shut down' || fail "PostgreSQL did not shut down cleanly"
 sudo test ! -e "$ws/postgres/.lease" || fail "database lease not released"
 before=$(docker logs owui 2>&1 | grep -c 'downloading ' || true)
 docker start owui >/dev/null
@@ -151,7 +153,7 @@ follow "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 wait_ready 2
 after=$(docker logs owui 2>&1 | grep -c 'downloading ' || true)
 [[ "$before" == "$after" ]] || fail "models were downloaded again after restart"
-docker logs owui 2>&1 | grep -q 'cached and complete, no download' || fail "cache marker not used"
+logged 'cached and complete, no download' || fail "cache marker not used"
 docker cp owui:/workspace/config/postgres-ca.crt "$work/ca2.crt"
 [[ $(fingerprint "$ca") == "$(fingerprint "$work/ca2.crt")" ]] || fail "CA changed across restart"
 [[ $(secret pg-app-password) == "$app_pw" ]] || fail "database password changed"
@@ -165,7 +167,7 @@ printf '{"holder":"another-pod","heartbeat":%s}' "$(date +%s)" | sudo tee "$ws/p
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 docker start owui >/dev/null
 for _ in $(seq 60); do [[ $(docker inspect -f '{{.State.Running}}' owui) == false ]] && break; sleep 2; done
-docker logs --since "$since" owui 2>&1 | grep -q 'the volume is in use by' || fail "foreign lease was not refused"
-! docker logs --since "$since" owui 2>&1 | grep -q 'database system is ready' || fail "PostgreSQL started despite a foreign lease"
+logged 'the volume is in use by' --since "$since" || fail "foreign lease was not refused"
+! logged 'database system is ready' --since "$since" || fail "PostgreSQL started despite a foreign lease"
 pass "foreign database lease refused"
 echo "ALL SMOKE TESTS PASSED"
