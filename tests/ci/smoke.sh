@@ -104,6 +104,9 @@ rows=$(q owui_vector "$vec_pw" openwebui_vectors require 'select count(*) from d
 docker logs owui 2>&1 | grep -iE 'rerank' | tail -3 || true
 pass "gate 6: upload, bge-m3 embedding in pgvector ($rows chunks) and hybrid reranked retrieval"
 
+# ---- Hub proxy stays off unless PORT_HEALTH is set ----
+! docker exec owui ss -ltnH 'sport = :8081' | grep . >/dev/null || fail "Hub proxy is listening without PORT_HEALTH"
+
 # ---- web search (gate 7) ----
 n=$(docker exec owui curl -fsS --max-time 60 'http://127.0.0.1:8888/search?q=open+source+software&format=json' | jq '.results | length')
 if (( n > 0 )); then pass "gate 7: SearXNG JSON search returned $n results"

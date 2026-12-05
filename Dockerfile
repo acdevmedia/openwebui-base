@@ -74,7 +74,7 @@ RUN mkdir -p /opt/owui/bin /opt/owui/lock && \
     ln -s ../scripts/connection-info.sh /opt/owui/bin/connection-info.sh
 
 # Prove the argument renderer against the flags this vLLM really has.
-RUN /usr/bin/python3 -c 'import yaml, jsonschema, huggingface_hub' && \
+RUN /usr/bin/python3 -c 'import yaml, jsonschema, huggingface_hub, aiohttp' && \
     /usr/bin/python3 /opt/owui/scripts/introspect-vllm.py /opt/owui && \
     /opt/owui/bin/owui-manifest validate /opt/owui/examples/granite.model.yaml && \
     /opt/owui/bin/owui-manifest vllm-args --check /opt/owui/examples/granite.model.yaml && \

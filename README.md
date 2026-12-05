@@ -1,5 +1,7 @@
 # Open WebUI base for Runpod GPU Pods
 
+![Open WebUI base](docs/banner.png)
+
 Shared infrastructure for the model-specific `openwebui-<model>-abliterated` templates: Open WebUI 0.13.5, vLLM 0.34.0, PostgreSQL 18 with pgvector 0.8.7, Apache Tika 3.4.0, SearXNG, BGE-M3 embeddings and BGE reranker (CPU), supervised by s6-overlay in one container. Model weights download on first start, never at build time.
 
 - **Image:** `ghcr.io/acdevmedia/openwebui-base:vllm-0.34.0-owui-0.13.5` (moving) and `sha-<commit>` (pin this).

@@ -3,7 +3,7 @@
 Open WebUI with vLLM, PostgreSQL + pgvector, Apache Tika, SearXNG and BGE-M3 RAG in one GPU pod. Most people should deploy a model-specific template instead.
 
 ## Before deploying
-Create the Runpod secret `OPENWEBUI_ADMIN_PASSWORD` (12+ characters) and set `WEBUI_ADMIN_EMAIL`. Optional secrets: `OPENWEBUI_DB_APP_PASSWORD`, `OPENWEBUI_DB_VECTOR_PASSWORD`, `HUGGINGFACE_TOKEN`.
+Create the Runpod secrets `WEBUI_ADMIN_EMAIL` and `OPENWEBUI_ADMIN_PASSWORD` (12+ characters). Optional secrets: `OPENWEBUI_DB_APP_PASSWORD`, `OPENWEBUI_DB_VECTOR_PASSWORD`, `HUGGINGFACE_TOKEN`.
 
 ## Needs
 CUDA 13 host driver, a volume mounted at `/workspace`.
