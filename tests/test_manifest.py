@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -227,8 +228,12 @@ class Supervise(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             self.assertEqual(sup.state_dir({'OWUI_ROOT': d, 'OWUI_DB_STORAGE': 'volume'}), d)
             self.assertEqual(sup.state_dir({'OWUI_ROOT': d, 'OWUI_DB_STORAGE': 'local'}), '/var/lib/owui')
-            if os.geteuid():  # an unprivileged user cannot chown, like Runpod's volume
+            # Runpod's volume: chown is refused. (Simulated; a real chown depends on who runs the test.)
+            with mock.patch.object(sup.os, 'chown', side_effect=PermissionError):
                 self.assertEqual(sup.state_dir({'OWUI_ROOT': d}), '/var/lib/owui')
+            with mock.patch.object(sup.os, 'chown'), mock.patch.object(sup.os, 'chmod'):  # modes silently ignored
+                self.assertFalse(sup.holds_permissions(d))
+            self.assertEqual(os.listdir(d), [])
         with self.assertRaises(SystemExit):
             sup.state_dir({'OWUI_DB_STORAGE': 'x'})
 
