@@ -1,0 +1,44 @@
+schema_version: 1
+model:
+  id: ai-anytime/granite-4.1-8b-abliterated
+  revision: 730d7800002ba5c5627f3eff18701c97ab8a226b
+  served_name: granite-4.1-8b-abliterated
+  format: safetensors
+  trust_remote_code: false
+  license: apache-2.0
+  allow_patterns:
+    - model.safetensors
+    - config.json
+    - generation_config.json
+    - tokenizer.json
+    - tokenizer_config.json
+    - chat_template.jinja
+  expected_bytes: 16768306248
+  gguf_file: null
+  mmproj_file: null
+inference:
+  engine: vllm
+  dtype: bfloat16
+  quantization: null
+  tensor_parallel_size: 1
+  max_model_len: 8192
+  max_num_seqs: 2
+  gpu_memory_utilization: 0.90
+  kv_cache_dtype: auto
+  prefix_caching: true
+  chunked_prefill: true
+  kv_offload_gib: 0
+  attention_backend: null
+  tool_call_parser: granite4
+  enable_auto_tool_choice: true
+  reasoning_parser: null
+  generation_config: auto
+hardware:
+  recommended_vram_gib: 48
+  minimum_vram_gib: 24
+  minimum_disk_gib: 40
+  min_cuda_driver: "13.0"
+features:
+  vision: unsupported
+  tool_calling: unverified
+  reasoning: unsupported

@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+"""Validate a model manifest and render the engine arguments as a list (never a shell string).
+
+  owui-manifest validate FILE
+  owui-manifest vllm-args [--check] [--model-path DIR] FILE   # JSON argv
+  owui-manifest summary FILE
+  owui-manifest get FILE section.key
+  owui-manifest download-plan FILE
+"""
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+import jsonschema
+import yaml
+
+HOME = Path(os.environ.get('OWUI_HOME') or Path(__file__).resolve().parents[1])
+SCHEMA = HOME / 'schemas/model.schema.json'
+FLAGS_FILE = Path(os.environ.get('OWUI_VLLM_FLAGS_FILE', '/opt/owui/vllm-flags.txt'))
+BACKENDS_FILE = Path(os.environ.get('OWUI_VLLM_BACKENDS_FILE', '/opt/owui/vllm-attention-backends.txt'))
+
+
+def _bool(value):
+    if value.lower() in ('true', '1', 'yes'):
+        return True
+    if value.lower() in ('false', '0', 'no'):
+        return False
+    raise ValueError(f'not a boolean: {value!r}')
+
+
+def _opt(value):
+    return None if value.lower() in ('', 'none', 'null') else value
+
+
+# env var -> (section, key, parser)
+OVERRIDES = {
+    'MODEL_ID': ('model', 'id', str),
+    'MODEL_REVISION': ('model', 'revision', str),
+    'DTYPE': ('inference', 'dtype', str),
+    'QUANTIZATION': ('inference', 'quantization', _opt),
+    'MAX_MODEL_LEN': ('inference', 'max_model_len', int),
+    'GPU_MEMORY_UTILIZATION': ('inference', 'gpu_memory_utilization', float),
+    'TENSOR_PARALLEL_SIZE': ('inference', 'tensor_parallel_size', int),
+    'MAX_NUM_SEQS': ('inference', 'max_num_seqs', int),
+    'KV_CACHE_DTYPE': ('inference', 'kv_cache_dtype', str),
+    'PREFIX_CACHING': ('inference', 'prefix_caching', _bool),
+    'CHUNKED_PREFILL': ('inference', 'chunked_prefill', _bool),
+    'KV_OFFLOAD_GIB': ('inference', 'kv_offload_gib', float),
+    'ATTENTION_BACKEND': ('inference', 'attention_backend', _opt),
+}
+
+
+class ManifestError(Exception):
+    pass
+
+
+def load(path, env=None):
+    env = os.environ if env is None else env
+    try:
+        data = yaml.safe_load(Path(path).read_text())
+    except (OSError, yaml.YAMLError) as e:
+        raise ManifestError(f'cannot read {path}: {e}') from e
+    if not isinstance(data, dict):
+        raise ManifestError('manifest must be a mapping')
+    for name, (section, key, parse) in OVERRIDES.items():
+        raw = env.get(name)
+        if raw is None or raw == '':
+            continue
+        try:
+            data[section][key] = parse(raw)
+        except (ValueError, KeyError, TypeError) as e:
+            raise ManifestError(f'invalid override {name}: {e}') from e
+    validator = jsonschema.Draft202012Validator(json.loads(SCHEMA.read_text()))
+    errors = sorted(validator.iter_errors(data), key=lambda e: list(e.absolute_path))
+    if errors:
+        raise ManifestError('; '.join(f'{"/".join(map(str, e.absolute_path)) or "<root>"}: {e.message}' for e in errors))
+    inf = data['inference']
+    if inf.get('enable_auto_tool_choice') and not inf.get('tool_call_parser'):
+        raise ManifestError('inference.enable_auto_tool_choice requires tool_call_parser')
+    return data
+
+
+def vllm_args(data, model_path=None):
+    model, inf = data['model'], data['inference']
+    if inf['engine'] != 'vllm':
+        raise ManifestError(f'engine {inf["engine"]!r} is not built into this image')
+    args = [model_path or model['id']]
+    if not model_path:
+        args += ['--revision', model['revision']]
+
+    def add(flag, value=None):
+        args.append(flag)
+        if value is not None:
+            args.append(str(value))
+
+    add('--served-model-name', model['served_name'])
+    add('--dtype', inf['dtype'])
+    if inf.get('quantization'):
+        add('--quantization', inf['quantization'])
+    add('--max-model-len', inf['max_model_len'])
+    add('--tensor-parallel-size', inf['tensor_parallel_size'])
+    add('--max-num-seqs', inf['max_num_seqs'])
+    add('--gpu-memory-utilization', inf['gpu_memory_utilization'])
+    add('--kv-cache-dtype', inf['kv_cache_dtype'])
+    add('--enable-prefix-caching' if inf['prefix_caching'] else '--no-enable-prefix-caching')
+    add('--enable-chunked-prefill' if inf['chunked_prefill'] else '--no-enable-chunked-prefill')
+    if inf['kv_offload_gib'] > 0:
+        add('--kv-offloading-size', f'{inf["kv_offload_gib"]:g}')
+        add('--kv-offloading-backend', 'native')
+    if inf.get('attention_backend'):
+        add('--attention-backend', inf['attention_backend'])
+    if inf.get('tool_call_parser'):
+        add('--tool-call-parser', inf['tool_call_parser'])
+        if inf.get('enable_auto_tool_choice'):
+            add('--enable-auto-tool-choice')
+    if inf.get('reasoning_parser'):
+        add('--reasoning-parser', inf['reasoning_parser'])
+    add('--generation-config', inf.get('generation_config', 'auto'))
+    add('--host', '127.0.0.1')
+    add('--port', 8000)
+    if model['trust_remote_code']:
+        add('--trust-remote-code')
+    return args
+
+
+def check_args(args, flags_file=FLAGS_FILE, backends_file=BACKENDS_FILE):
+    """Refuse flags or attention backends the installed vLLM does not have."""
+    known = set(Path(flags_file).read_text().split())
+    unknown = [a for a in args if a.startswith('--') and a not in known]
+    if unknown:
+        raise ManifestError(f'flags not supported by the installed vLLM: {" ".join(unknown)}')
+    if '--attention-backend' in args:
+        name = args[args.index('--attention-backend') + 1]
+        if name not in set(Path(backends_file).read_text().split()):
+            raise ManifestError(f'attention backend {name!r} is not in the installed vLLM registry')
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument('command', choices=['validate', 'vllm-args', 'summary', 'get', 'download-plan'])
+    p.add_argument('file')
+    p.add_argument('key', nargs='?')
+    p.add_argument('--check', action='store_true')
+    p.add_argument('--model-path')
+    a = p.parse_args(argv)
+    try:
+        data = load(a.file)
+        m, i = data['model'], data['inference']
+        if a.command == 'validate':
+            print(f'OK {a.file}')
+        elif a.command == 'vllm-args':
+            args = vllm_args(data, a.model_path)
+            if a.check:
+                check_args(args)
+            print(json.dumps(args))
+        elif a.command == 'summary':
+            print(f'model={m["id"]}@{m["revision"][:12]} served={m["served_name"]} engine={i["engine"]} '
+                  f'dtype={i["dtype"]} quantization={i.get("quantization")} max_model_len={i["max_model_len"]} '
+                  f'max_num_seqs={i["max_num_seqs"]} tp={i["tensor_parallel_size"]} '
+                  f'gpu_mem={i["gpu_memory_utilization"]} kv_dtype={i["kv_cache_dtype"]} '
+                  f'prefix_cache={i["prefix_caching"]} chunked_prefill={i["chunked_prefill"]} '
+                  f'kv_offload_gib={i["kv_offload_gib"]} attention={i.get("attention_backend") or "auto"} '
+                  f'tool_parser={i.get("tool_call_parser")}')
+        elif a.command == 'get':
+            value = data
+            for part in a.key.split('.'):
+                value = value[part]
+            print(value)
+        else:
+            print(json.dumps({k: m[k] for k in ('id', 'revision', 'allow_patterns')}))
+    except (ManifestError, KeyError, TypeError, OSError) as e:
+        print(f'manifest error: {e}', file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

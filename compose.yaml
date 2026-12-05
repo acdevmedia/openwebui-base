@@ -1,0 +1,58 @@
+# Local service-development profile. RunPod uses the single image directly (see README).
+# Terminal commands run in a separate, locked-down container with no route to the internet or the databases.
+services:
+  owui:
+    build: .
+    image: openwebui-base:dev
+    # Listed one by one: .env may hold other credentials that must not enter the container.
+    environment:
+      WEBUI_ADMIN_EMAIL: ${WEBUI_ADMIN_EMAIL:-}
+      WEBUI_ADMIN_PASSWORD: ${WEBUI_ADMIN_PASSWORD:-}
+      OPEN_TERMINAL_API_KEY: ${OPEN_TERMINAL_API_KEY:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      OWUI_INFERENCE: ${OWUI_INFERENCE:-enabled}
+      MAX_MODEL_LEN: ${MAX_MODEL_LEN:-}
+      MAX_NUM_SEQS: ${MAX_NUM_SEQS:-}
+      KV_CACHE_DTYPE: ${KV_CACHE_DTYPE:-}
+      KV_OFFLOAD_GIB: ${KV_OFFLOAD_GIB:-}
+      ATTENTION_BACKEND: ${ATTENTION_BACKEND:-}
+      OPEN_TERMINAL_URL: http://open-terminal:8000
+      PG_ALLOWED_CIDRS: 172.16.0.0/12
+    ports:
+      - "127.0.0.1:8080:8080"
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - owui-workspace:/workspace
+    networks: [default, terminal]
+    stop_grace_period: 90s
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  open-terminal:
+    image: ghcr.io/open-webui/open-terminal:slim@sha256:37916cb37534317f7730a5c5fa4f059e224d13e635a6e097a7fa8a1eedf121b9
+    environment:
+      OPEN_TERMINAL_API_KEY: ${OPEN_TERMINAL_API_KEY:?set OPEN_TERMINAL_API_KEY in .env}
+      OPEN_TERMINAL_ENABLE_AGENTS: "false"
+    volumes:
+      - terminal-workspace:/home/user
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    pids_limit: 256
+    mem_limit: 2g
+    cpus: 2
+    networks: [terminal]
+
+networks:
+  default: {}
+  terminal:
+    internal: true
+
+volumes:
+  owui-workspace:
+  terminal-workspace:

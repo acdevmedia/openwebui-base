@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# CPU runtime smoke test with inference disabled. Runs in GitHub Actions only.
+set -euo pipefail
+[[ "${GITHUB_ACTIONS:-}" == true ]] || { echo "this boots containers; it runs in GitHub Actions only" >&2; exit 2; }
+image=$1
+here=$(cd "$(dirname "$0")" && pwd)
+work=${RUNNER_TEMP:?}/smoke; ws=$work/ws
+mkdir -p "$ws"
+python3 "$here/make_fixtures.py" "$work/fixtures"
+admin_password=$(openssl rand -hex 16); echo "::add-mask::$admin_password"
+base=http://127.0.0.1:18080
+
+pass() { echo "PASS: $*"; }
+fail() { echo "FAIL: $*" >&2; exit 1; }
+cleanup() { code=$?; if (( code )); then echo "----- container logs -----"; docker logs owui 2>&1 | tail -400; fi; docker rm -f owui >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+wait_ready() { # number of READY lines expected
+  local end=$((SECONDS + 1800))
+  until [[ $(docker logs owui 2>&1 | grep -cF 'READY (degraded: inference disabled)') -ge $1 ]]; do
+    [[ $(docker inspect -f '{{.State.Running}}' owui) == true ]] || fail "container exited during startup"
+    (( SECONDS < end )) || fail "not ready within 30 minutes"
+    sleep 10
+  done
+}
+
+docker run -d --name owui --hostname owui-ci -v "$ws:/workspace" \
+  -p 127.0.0.1:15432:5432 -p 127.0.0.1:18080:8080 \
+  -e OWUI_INFERENCE=disabled -e WEBUI_ADMIN_EMAIL=ci@example.com -e WEBUI_ADMIN_PASSWORD="$admin_password" \
+  -e PG_ALLOWED_CIDRS=172.16.0.0/12 -e RUNPOD_API_KEY=dummy-must-be-scrubbed "$image" >/dev/null
+wait_ready 1
+pass "gate 1: CPU services started"
+! docker logs owui 2>&1 | grep -qE '\] READY: ' || fail "reported plain READY with inference disabled"
+
+# ---- databases (gate 2) ----
+secret() { docker exec owui cat "/workspace/secrets/$1"; }
+app_pw=$(secret pg-app-password); vec_pw=$(secret pg-vector-password)
+echo "::add-mask::$app_pw"; echo "::add-mask::$vec_pw"
+ca=$work/ca.crt; docker cp owui:/workspace/config/postgres-ca.crt "$ca"
+q() { # user password db sslmode sql
+  PGPASSWORD=$2 PGCONNECT_TIMEOUT=10 psql -X -tA -v ON_ERROR_STOP=1 \
+    "host=127.0.0.1 port=15432 dbname=$3 user=$1 sslmode=$4 sslrootcert=$ca" -c "$5"
+}
+[[ $(q owui_app "$app_pw" openwebui verify-full 'select ssl from pg_stat_ssl where pid = pg_backend_pid()') == t ]] || fail "app db TLS"
+[[ $(q owui_vector "$vec_pw" openwebui_vectors verify-full "select extversion from pg_extension where extname='vector'") == 0.8.7 ]] || fail "pgvector version"
+q owui_vector "$vec_pw" openwebui_vectors verify-ca "select '[1,2,3]'::vector <-> '[1,2,4]'::vector" | grep -qx 1 || fail "vector query"
+rejected() { if q "$@" 'select 1' >/dev/null 2>&1; then fail "connection should be rejected: user=$1 db=$3 sslmode=$4"; fi; }
+rejected owui_app "$app_pw" openwebui_vectors require
+rejected owui_vector "$vec_pw" openwebui require
+rejected owui_app wrong-password openwebui require
+rejected postgres "$app_pw" postgres require
+rejected owui_app "$app_pw" openwebui disable
+[[ $(q owui_app "$app_pw" openwebui require 'select rolsuper from pg_roles where rolname=current_user') == f ]] || fail "app role is superuser"
+pass "gate 2: TLS access with distinct credentials; unauthorised access rejected; pgvector works"
+
+# ---- authentication (gate 5) ----
+status() { curl -s -o /dev/null -w '%{http_code}' --max-time 30 "$@"; }
+[[ $(status "$base/api/models") =~ ^40[13]$ ]] || fail "/api/models open without a token"
+signin() { curl -fsS --max-time 60 "$base/api/v1/auths/signin" -H 'Content-Type: application/json' \
+  -d "{\"email\":\"ci@example.com\",\"password\":\"$admin_password\"}" | jq -r .token; }
+token=$(signin); [[ -n "$token" && "$token" != null ]] || fail "admin sign-in"
+echo "::add-mask::$token"
+auth=(-H "Authorization: Bearer $token")
+[[ $(status "${auth[@]}" "$base/api/v1/auths/") == 200 ]] || fail "token rejected"
+code=$(status "$base/api/v1/auths/signup" -H 'Content-Type: application/json' -d '{"name":"x","email":"x@example.com","password":"another-long-password"}')
+[[ "$code" == 403 ]] || fail "public signup returned $code"
+pass "gate 5: authenticated UI; anonymous access and signup refused"
+
+# ---- Tika, embeddings, pgvector retrieval, reranking (gate 6) ----
+for f in sample.pdf sample.docx; do
+  docker cp "$work/fixtures/$f" "owui:/tmp/$f"
+  docker exec owui curl -fsS -T "/tmp/$f" -H 'Accept: text/plain' http://127.0.0.1:9998/tika | grep -q 7431 || fail "Tika could not read $f"
+done
+pass "gate 6: Tika parses PDF and DOCX"
+ids=()
+for f in sample.pdf sample.docx; do
+  id=$(curl -fsS --max-time 600 "${auth[@]}" -F "file=@$work/fixtures/$f" "$base/api/v1/files/?process=true&process_in_background=false" | jq -r .id)
+  [[ -n "$id" && "$id" != null ]] || fail "upload of $f"
+  ids+=("$id")
+  answer=$(curl -fsS --max-time 600 "${auth[@]}" -H 'Content-Type: application/json' "$base/api/v1/retrieval/query/doc" \
+    -d "{\"collection_name\":\"file-$id\",\"query\":\"What is the cobalt lighthouse code?\",\"k\":3,\"hybrid\":true}")
+  jq -e '.documents[0][0] | test("7431")' <<< "$answer" >/dev/null || fail "retrieval for $f: $answer"
+done
+rows=$(q owui_vector "$vec_pw" openwebui_vectors require 'select count(*) from document_chunk')
+(( rows >= 2 )) || fail "no vectors stored in openwebui_vectors"
+docker logs owui 2>&1 | grep -iE 'rerank' | tail -3 || true
+pass "gate 6: upload, bge-m3 embedding in pgvector ($rows chunks) and hybrid reranked retrieval"
+
+# ---- web search (gate 7) ----
+n=$(docker exec owui curl -fsS --max-time 60 'http://127.0.0.1:8888/search?q=open+source+software&format=json' | jq '.results | length')
+if (( n > 0 )); then pass "gate 7: SearXNG JSON search returned $n results"
+else echo "::warning::gate 7: SearXNG answered but returned 0 results (engines may throttle datacenter IPs)"; fi
+
+# ---- isolation of environment, ports and logs ----
+docker exec owui bash -c '
+  checked=0
+  for p in /proc/[0-9]*; do
+    uid=$(stat -c %u "$p" 2>/dev/null) || continue
+    user=$(id -nu "$uid" 2>/dev/null) || continue
+    case $user in owui|searxng|tika|postgres) ;; *) continue;; esac
+    env=$(tr "\0" "\n" < "$p/environ" 2>/dev/null) || continue
+    checked=$((checked+1))
+    if grep -qE "^(RUNPOD_API_KEY|PUBLIC_KEY|HF_TOKEN)=" <<< "$env"; then echo "secret env in $user process"; exit 1; fi
+  done
+  echo "checked $checked service processes"; (( checked >= 4 ))
+' || fail "environment scrubbing"
+for port in 8000 8888 9998; do
+  docker exec owui bash -c "! ss -ltnH 'sport = :$port' | grep -vE '127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]|\[::1\]' | grep -q ." || fail "port $port is not loopback-only"
+done
+logs=$(docker logs owui 2>&1)
+for s in "$app_pw" "$vec_pw" "$admin_password" "$(secret webui-secret-key)" "$(secret vllm-api-key)"; do
+  ! grep -qF -- "$s" <<< "$logs" || fail "a secret appears in the container logs"
+done
+pass "services have no pod credentials, private ports are loopback-only, logs contain no secrets"
+
+# ---- backup and restore ----
+docker exec owui /opt/owui/bin/backup.sh
+dir=$(docker exec owui bash -c 'ls -d /workspace/backups/*/ | tail -1')
+for db in openwebui openwebui_vectors; do
+  docker exec owui setpriv --reuid=postgres --regid=postgres --init-groups psql -qX -d postgres -c "create database ${db}_check"
+  docker exec owui /opt/owui/bin/restore.sh "${dir}${db}.dump" "${db}_check" --yes
+  count() { docker exec owui setpriv --reuid=postgres --regid=postgres --init-groups psql -tAX -d "$1" -c "select count(*) from pg_tables where schemaname='public'"; }
+  [[ $(count "$db") == "$(count "${db}_check")" && $(count "$db") -gt 0 ]] || fail "restore of $db lost tables"
+done
+[[ $(docker exec owui setpriv --reuid=postgres --regid=postgres --init-groups psql -tAX -d openwebui_vectors_check -c 'select count(*) from document_chunk') == "$rows" ]] || fail "restored vector rows differ"
+pass "gate 2: pg_dump backup and restore of both databases"
+
+# ---- clean shutdown and restart (gates 1 and 9) ----
+fingerprint() { openssl x509 -in "$1" -noout -fingerprint -sha256; }
+docker stop -t 90 owui >/dev/null
+docker logs owui 2>&1 | grep -q 'database system is shut down' || fail "PostgreSQL did not shut down cleanly"
+sudo test ! -e "$ws/postgres/.lease" || fail "database lease not released"
+before=$(docker logs owui 2>&1 | grep -c 'downloading ' || true)
+docker start owui >/dev/null
+wait_ready 2
+after=$(docker logs owui 2>&1 | grep -c 'downloading ' || true)
+[[ "$before" == "$after" ]] || fail "models were downloaded again after restart"
+docker logs owui 2>&1 | grep -q 'cached and complete, no download' || fail "cache marker not used"
+docker cp owui:/workspace/config/postgres-ca.crt "$work/ca2.crt"
+[[ $(fingerprint "$ca") == "$(fingerprint "$work/ca2.crt")" ]] || fail "CA changed across restart"
+[[ $(secret pg-app-password) == "$app_pw" ]] || fail "database password changed"
+token=$(signin); echo "::add-mask::$token"; auth=(-H "Authorization: Bearer $token")
+for id in "${ids[@]}"; do [[ $(status "${auth[@]}" "$base/api/v1/files/$id") == 200 ]] || fail "uploaded file missing after restart"; done
+pass "gate 9: restart keeps databases, configuration, uploads and model cache"
+
+# ---- a second pod must not open the same database files ----
+docker stop -t 90 owui >/dev/null
+printf '{"holder":"another-pod","heartbeat":%s}' "$(date +%s)" | sudo tee "$ws/postgres/.lease" >/dev/null
+since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+docker start owui >/dev/null
+for _ in $(seq 60); do [[ $(docker inspect -f '{{.State.Running}}' owui) == false ]] && break; sleep 2; done
+docker logs --since "$since" owui 2>&1 | grep -q 'the volume is in use by' || fail "foreign lease was not refused"
+! docker logs --since "$since" owui 2>&1 | grep -q 'database system is ready' || fail "PostgreSQL started despite a foreign lease"
+pass "foreign database lease refused"
+echo "ALL SMOKE TESTS PASSED"

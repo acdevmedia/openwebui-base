@@ -1,0 +1,16 @@
+use_default_settings: true
+general:
+  instance_name: "owui-search"
+server:
+  bind_address: "127.0.0.1"
+  port: 8888
+  secret_key: "__SECRET_KEY__"
+  limiter: false
+  image_proxy: false
+  public_instance: false
+search:
+  formats:
+    - html
+    - json
+outgoing:
+  request_timeout: 5.0

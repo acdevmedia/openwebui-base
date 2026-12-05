@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Open WebUI model manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "model", "inference", "hardware", "features"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "revision", "served_name", "format", "trust_remote_code", "allow_patterns"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$"},
+        "revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "served_name": {"type": "string", "pattern": "^[A-Za-z0-9_.:-]+$"},
+        "format": {"enum": ["safetensors", "gguf"]},
+        "trust_remote_code": {"type": "boolean"},
+        "trust_remote_code_reviewed": {"type": "boolean"},
+        "license": {"type": "string"},
+        "allow_patterns": {"type": "array", "minItems": 1, "items": {"type": "string", "pattern": "^[^-/][^\\n]*$"}},
+        "expected_bytes": {"type": ["integer", "null"], "minimum": 1},
+        "gguf_file": {"type": ["string", "null"]},
+        "mmproj_file": {"type": ["string", "null"]}
+      },
+      "if": {"properties": {"trust_remote_code": {"const": true}}},
+      "then": {"required": ["trust_remote_code_reviewed"], "properties": {"trust_remote_code_reviewed": {"const": true}}}
+    },
+    "inference": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["engine", "dtype", "tensor_parallel_size", "max_model_len", "max_num_seqs", "gpu_memory_utilization", "kv_cache_dtype", "prefix_caching", "chunked_prefill", "kv_offload_gib"],
+      "properties": {
+        "engine": {"enum": ["vllm", "llamacpp"]},
+        "dtype": {"enum": ["auto", "bfloat16", "float16"]},
+        "quantization": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_]+$"},
+        "tensor_parallel_size": {"type": "integer", "minimum": 1},
+        "max_model_len": {"type": "integer", "minimum": 256},
+        "max_num_seqs": {"type": "integer", "minimum": 1},
+        "gpu_memory_utilization": {"type": "number", "minimum": 0.1, "maximum": 0.98},
+        "kv_cache_dtype": {"enum": ["auto", "bfloat16", "float16", "fp8", "fp8_e4m3", "fp8_e5m2"]},
+        "prefix_caching": {"type": "boolean"},
+        "chunked_prefill": {"type": "boolean"},
+        "kv_offload_gib": {"type": "number", "minimum": 0},
+        "attention_backend": {"type": ["string", "null"], "pattern": "^[A-Z0-9_]+$"},
+        "tool_call_parser": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]+$"},
+        "enable_auto_tool_choice": {"type": "boolean"},
+        "reasoning_parser": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]+$"},
+        "generation_config": {"enum": ["auto", "vllm"]}
+      }
+    },
+    "hardware": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["recommended_vram_gib", "minimum_vram_gib", "minimum_disk_gib", "min_cuda_driver"],
+      "properties": {
+        "recommended_vram_gib": {"type": "integer", "minimum": 1},
+        "minimum_vram_gib": {"type": "integer", "minimum": 1},
+        "minimum_disk_gib": {"type": "integer", "minimum": 1},
+        "min_cuda_driver": {"type": "string"}
+      }
+    },
+    "features": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["vision", "tool_calling", "reasoning"],
+      "properties": {
+        "vision": {"enum": ["verified", "unverified", "unsupported"]},
+        "tool_calling": {"enum": ["verified", "unverified", "unsupported"]},
+        "reasoning": {"enum": ["verified", "unverified", "unsupported"]}
+      }
+    }
+  }
+}

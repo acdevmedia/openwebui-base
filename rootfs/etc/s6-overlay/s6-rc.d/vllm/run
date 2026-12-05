@@ -1,0 +1,3 @@
+#!/command/with-contenv bash
+date +%s > /run/owui/vllm-started
+exec /opt/owui/scripts/start-inference.sh

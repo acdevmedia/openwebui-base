@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+__pycache__/
+*.py[cod]
+*.log
+*.safetensors
+*.gguf
+.runtime/
+dist/

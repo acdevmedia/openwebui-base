@@ -1,0 +1,13 @@
+*
+!Dockerfile
+!rootfs/
+!rootfs/**
+!scripts/
+!scripts/**
+!schemas/
+!schemas/**
+!config/
+!config/**
+!examples/
+!examples/**
+**/__pycache__/

@@ -1,0 +1,24 @@
+{
+  "name": "Open WebUI base (vLLM)",
+  "imageName": "ghcr.io/acdevmedia/openwebui-base:vllm-0.34.0-owui-0.13.5",
+  "containerDiskInGb": 30,
+  "volumeInGb": 60,
+  "volumeMountPath": "/workspace",
+  "isPublic": false,
+  "isServerless": false,
+  "ports": [
+    "8080/http",
+    "5432/tcp",
+    "22/tcp"
+  ],
+  "env": {
+    "WEBUI_ADMIN_EMAIL": "admin@example.com",
+    "WEBUI_ADMIN_PASSWORD": "{{ RUNPOD_SECRET_OPENWEBUI_ADMIN_PASSWORD }}",
+    "OWUI_DB_APP_PASSWORD": "{{ RUNPOD_SECRET_OPENWEBUI_DB_APP_PASSWORD }}",
+    "OWUI_DB_VECTOR_PASSWORD": "{{ RUNPOD_SECRET_OPENWEBUI_DB_VECTOR_PASSWORD }}",
+    "HF_TOKEN": "{{ RUNPOD_SECRET_HUGGINGFACE_TOKEN }}",
+    "PG_ALLOWED_CIDRS": "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,100.64.0.0/10",
+    "PG_PUBLIC_ACCESS": "false"
+  },
+  "category": "NVIDIA"
+}
