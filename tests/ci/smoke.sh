@@ -106,24 +106,19 @@ if (( n > 0 )); then pass "gate 7: SearXNG JSON search returned $n results"
 else echo "::warning::gate 7: SearXNG answered but returned 0 results (engines may throttle datacenter IPs)"; fi
 
 # ---- isolation of environment, ports and logs ----
-# Container root has no CAP_SYS_PTRACE, so each service's environment is read as its own user.
-checked=0
-for user in owui searxng tika postgres; do
-  out=$(docker exec -u "$user" owui env -i /bin/bash -c '
-    n=0
-    for p in /proc/[0-9]*; do
-      [[ -O $p && $p != /proc/$$ ]] || continue
-      env=$(tr "\0" "\n" 2>/dev/null < "$p/environ") || continue
-      [[ -n $env ]] || continue
-      if grep -qE "^(RUNPOD_API_KEY|PUBLIC_KEY|HF_TOKEN)=" <<< "$env"; then echo "LEAK $p"; exit 0; fi
-      [[ $(tr "\0" " " < "$p/cmdline") == *"for p in /proc"* ]] || n=$((n+1))
-    done
-    echo "$n"')
-  [[ "$out" =~ ^[0-9]+$ ]] || fail "pod credentials visible to $user: $out"
-  (( out >= 1 )) || fail "could not inspect any $user process"
-  checked=$((checked + out))
-done
-echo "checked $checked service processes"
+# Reading another user's environment needs CAP_SYS_PTRACE; only this inspection command gets it.
+docker exec --privileged owui bash -c '
+  declare -A seen=()
+  for p in /proc/[0-9]*; do
+    user=$(stat -c %U "$p" 2>/dev/null) || continue
+    case $user in owui|searxng|tika|postgres) ;; *) continue;; esac
+    env=$(tr "\0" "\n" 2>/dev/null < "$p/environ") || { [[ -d $p ]] && { echo "cannot read $p ($user)"; exit 1; }; continue; }
+    if grep -qE "^(RUNPOD_API_KEY|PUBLIC_KEY|HF_TOKEN)=" <<< "$env"; then echo "pod credential in a $user process"; exit 1; fi
+    seen[$user]=1
+  done
+  echo "inspected services of users: ${!seen[*]}"
+  (( ${#seen[@]} == 4 ))
+' || fail "environment scrubbing"
 for port in 8000 8888 9998; do
   docker exec owui bash -c "! ss -ltnH 'sport = :$port' | grep -vE '127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]|\[::1\]' | grep -q ." || fail "port $port is not loopback-only"
 done
