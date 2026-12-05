@@ -1,5 +1,5 @@
 {
-  "name": "Open WebUI base (vLLM)",
+  "name": "Base vLLM Open WebUI One Click",
   "imageName": "ghcr.io/acdevmedia/openwebui-base:vllm-0.34.0-owui-0.13.5",
   "containerDiskInGb": 30,
   "volumeInGb": 60,
