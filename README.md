@@ -32,7 +32,7 @@ Other settings: `OWUI_DATABASE_URL` / `OWUI_PGVECTOR_DB_URL` (external PostgreSQ
 
 ## Inference settings
 
-Each overrides the manifest and is validated at startup: `MODEL_ID`, `MODEL_REVISION`, `MAX_MODEL_LEN`, `DTYPE`, `QUANTIZATION`, `GPU_MEMORY_UTILIZATION`, `TENSOR_PARALLEL_SIZE`, `MAX_NUM_SEQS`, `KV_CACHE_DTYPE`, `PREFIX_CACHING`, `CHUNKED_PREFILL`, `KV_OFFLOAD_GIB`, `ATTENTION_BACKEND`. Out of memory never silently shrinks context or changes precision; the log says what to change.
+Each overrides the manifest and is validated at startup: `MODEL_ID`, `MODEL_REVISION`, `MAX_MODEL_LEN`, `DTYPE`, `QUANTIZATION`, `GPU_MEMORY_UTILIZATION`, `TENSOR_PARALLEL_SIZE`, `MAX_NUM_SEQS`, `KV_CACHE_DTYPE`, `PREFIX_CACHING`, `CHUNKED_PREFILL`, `KV_OFFLOAD_GIB`, `ATTENTION_BACKEND`, `LANGUAGE_MODEL_ONLY` (serve a multimodal checkpoint as text only). Out of memory never silently shrinks context or changes precision; the log says what to change.
 
 ### Performance
 

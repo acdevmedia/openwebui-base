@@ -51,6 +51,10 @@ class Manifest(unittest.TestCase):
         self.assertIn('--no-enable-prefix-caching', args)
         self.assertEqual(args[args.index('--kv-offloading-size') + 1], '8')
 
+    def test_language_model_only(self):
+        self.assertNotIn('--language-model-only', m.vllm_args(m.load(GRANITE, env={})))
+        self.assertIn('--language-model-only', m.vllm_args(m.load(GRANITE, env={'LANGUAGE_MODEL_ONLY': 'true'})))
+
     def test_bad_values_rejected(self):
         for env in ({'MAX_MODEL_LEN': 'lots'}, {'KV_CACHE_DTYPE': 'fp4'}, {'MODEL_REVISION': 'main'},
                     {'QUANTIZATION': 'x; rm -rf /'}, {'GPU_MEMORY_UTILIZATION': '1.5'}):

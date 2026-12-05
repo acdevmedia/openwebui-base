@@ -41,6 +41,7 @@
         "kv_cache_dtype": {"enum": ["auto", "bfloat16", "float16", "fp8", "fp8_e4m3", "fp8_e5m2"]},
         "prefix_caching": {"type": "boolean"},
         "chunked_prefill": {"type": "boolean"},
+        "language_model_only": {"type": "boolean"},
         "kv_offload_gib": {"type": "number", "minimum": 0},
         "attention_backend": {"type": ["string", "null"], "pattern": "^[A-Z0-9_]+$"},
         "tool_call_parser": {"type": ["string", "null"], "pattern": "^[A-Za-z0-9_-]+$"},

@@ -47,6 +47,7 @@ OVERRIDES = {
     'KV_CACHE_DTYPE': ('inference', 'kv_cache_dtype', str),
     'PREFIX_CACHING': ('inference', 'prefix_caching', _bool),
     'CHUNKED_PREFILL': ('inference', 'chunked_prefill', _bool),
+    'LANGUAGE_MODEL_ONLY': ('inference', 'language_model_only', _bool),
     'KV_OFFLOAD_GIB': ('inference', 'kv_offload_gib', float),
     'ATTENTION_BACKEND': ('inference', 'attention_backend', _opt),
 }
@@ -106,6 +107,8 @@ def vllm_args(data, model_path=None):
     add('--kv-cache-dtype', inf['kv_cache_dtype'])
     add('--enable-prefix-caching' if inf['prefix_caching'] else '--no-enable-prefix-caching')
     add('--enable-chunked-prefill' if inf['chunked_prefill'] else '--no-enable-chunked-prefill')
+    if inf.get('language_model_only'):
+        add('--language-model-only')  # multimodal checkpoints served as text only
     if inf['kv_offload_gib'] > 0:
         add('--kv-offloading-size', f'{inf["kv_offload_gib"]:g}')
         add('--kv-offloading-backend', 'native')
