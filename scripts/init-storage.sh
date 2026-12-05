@@ -15,6 +15,9 @@ if vector_separate; then chmod 755 "$s/postgres-vector"; chown postgres:postgres
 
 if local_state; then
   mkdir -p "$DB_BACKUPS"
+  # Best effort: a volume like Runpod's refuses these, an ordinary one accepts them.
+  chown owui:owui "$r/openwebui" "$r/openwebui/data" 2>/dev/null || true
+  chmod 755 "$r" "$r/models" "$r/models/embeddings" 2>/dev/null || true
   # A new pod starts with an empty local disk: bring back the keys saved beside the database backups.
   if [[ -z "$(ls -A "$s/secrets")" && -s "$DB_BACKUPS/secrets.tar" ]]; then
     tar -C "$s/secrets" --no-same-owner --no-same-permissions -xf "$DB_BACKUPS/secrets.tar"
@@ -27,7 +30,7 @@ else
   chown owui:owui "$r/openwebui" "$r/openwebui/data" && chmod 750 "$r/openwebui/data"
 fi
 setpriv --reuid=owui --regid=owui --clear-groups bash -c 'f="$1/.write-test"; : > "$f" && rm -f "$f"' _ "$r/openwebui/data" \
-  || die "Open WebUI cannot write to $r/openwebui/data on this volume"
+  || die "Open WebUI cannot write to $r/openwebui/data on this volume ($(stat -c 'owner %u:%g mode %a' "$r/openwebui/data"))"
 mkdir -p /run/owui "$PGSOCK" && chown postgres:postgres "$PGSOCK" && chmod 2775 "$PGSOCK"
 rm -f /run/owui/ready /run/owui/db-restored
 log "directories ready; databases and keys in $s"
