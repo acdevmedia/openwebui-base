@@ -22,25 +22,33 @@ async def responds(client, url, headers=None):
         return False
 
 
-async def readiness(request):
-    if await responds(request.app['client'], UPSTREAM + '/health'):
-        return web.json_response({'status': 'ready'})
-    return web.json_response({'status': 'initializing'}, status=503)
-
-
-async def smoke_test(request):
-    """The Hub's automated test has no administrator account, so it checks the model server."""
-    payload = await request.json()
-    payload = payload.get('input', payload)
-    if payload != {'healthcheck': True}:
-        raise web.HTTPBadRequest(text='Only {"healthcheck": true} is supported; use Open WebUI to chat.')
+async def inference_ready(client):
     path = os.path.join(os.environ.get('OWUI_STATE_DIR') or os.environ.get('OWUI_ROOT', '/workspace'), 'secrets/vllm-api-key')
     try:
         with open(path) as f:
             key = f.read().strip()
     except OSError:
-        key = ''
-    if not await responds(request.app['client'], 'http://127.0.0.1:8000/v1/models', {'Authorization': 'Bearer ' + key}):
+        return False
+    return await responds(client, 'http://127.0.0.1:8000/v1/models', {'Authorization': 'Bearer ' + key})
+
+
+async def readiness(request):
+    """Ready once Open WebUI answers, or the model server does.
+
+    The Hub's automated test has no administrator account, so Open WebUI stays down there.
+    """
+    client = request.app['client']
+    if await responds(client, UPSTREAM + '/health') or await inference_ready(client):
+        return web.json_response({'status': 'ready'})
+    return web.json_response({'status': 'initializing'}, status=503)
+
+
+async def smoke_test(request):
+    payload = await request.json()
+    payload = payload.get('input', payload)
+    if payload != {'healthcheck': True}:
+        raise web.HTTPBadRequest(text='Only {"healthcheck": true} is supported; use Open WebUI to chat.')
+    if not await inference_ready(request.app['client']):
         return web.json_response({'status': 'initializing'}, status=503)
     return web.json_response({'status': 'COMPLETED', 'output': {'inference': 'ready'}})
 

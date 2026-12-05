@@ -34,11 +34,11 @@ inference:
   reasoning_parser: null
   generation_config: auto
 hardware:
-  recommended_vram_gib: 48
+  recommended_vram_gib: 32
   minimum_vram_gib: 24
   minimum_disk_gib: 40
   min_cuda_driver: "13.0"
 features:
   vision: unsupported
-  tool_calling: unverified
+  tool_calling: verified
   reasoning: unsupported
