@@ -41,7 +41,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build
         run: |
-          docker build --label "org.opencontainers.image.revision=$GITHUB_SHA" -t owui-base:test .
+          docker build --provenance=false --sbom=false --label "org.opencontainers.image.revision=$GITHUB_SHA" -t owui-base:test .
           df -h /
       - name: In-image checks
         run: |
@@ -61,7 +61,8 @@ jobs:
         run: |
           docker tag owui-base:test "$IMAGE:$MODEL_TAG"
           docker tag owui-base:test "$IMAGE:sha-$GITHUB_SHA"
-          docker push "$IMAGE:sha-$GITHUB_SHA"
-          docker push "$IMAGE:$MODEL_TAG"
+          push() { for attempt in 1 2 3; do docker push "$1" && return; echo "push of $1 failed (attempt $attempt)"; sleep 30; done; return 1; }
+          push "$IMAGE:sha-$GITHUB_SHA"
+          push "$IMAGE:$MODEL_TAG"
           digest=$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "$IMAGE:sha-$GITHUB_SHA" | grep "^$IMAGE@" | head -1)
           echo "Published $digest (commit $GITHUB_SHA)" | tee -a "$GITHUB_STEP_SUMMARY"

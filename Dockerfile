@@ -46,6 +46,9 @@ RUN unset UV_OVERRIDE UV_CONSTRAINT UV_INDEX_URL UV_EXTRA_INDEX_URL; \
     /opt/venvs/openwebui/bin/python -c 'import torch, psycopg, pgvector; assert "+cpu" in torch.__version__' && \
     test -x /opt/venvs/openwebui/bin/open-webui && rm /tmp/constraints.txt
 
+# Open WebUI refreshes its static assets at every start.
+RUN chown -R owui:owui /opt/venvs/openwebui/lib/python3.12/site-packages/open_webui/static
+
 ARG SEARXNG_COMMIT=e734a72f5e87de5ab424006fb40b745c93dc9bbe
 RUN unset UV_OVERRIDE UV_CONSTRAINT UV_INDEX_URL UV_EXTRA_INDEX_URL; \
     mkdir -p /opt/searxng && \
