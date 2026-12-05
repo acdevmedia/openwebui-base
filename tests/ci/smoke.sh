@@ -106,18 +106,24 @@ if (( n > 0 )); then pass "gate 7: SearXNG JSON search returned $n results"
 else echo "::warning::gate 7: SearXNG answered but returned 0 results (engines may throttle datacenter IPs)"; fi
 
 # ---- isolation of environment, ports and logs ----
-docker exec owui bash -c '
-  checked=0
-  for p in /proc/[0-9]*; do
-    uid=$(stat -c %u "$p" 2>/dev/null) || continue
-    user=$(id -nu "$uid" 2>/dev/null) || continue
-    case $user in owui|searxng|tika|postgres) ;; *) continue;; esac
-    env=$(tr "\0" "\n" < "$p/environ" 2>/dev/null) || continue
-    checked=$((checked+1))
-    if grep -qE "^(RUNPOD_API_KEY|PUBLIC_KEY|HF_TOKEN)=" <<< "$env"; then echo "secret env in $user process"; exit 1; fi
-  done
-  echo "checked $checked service processes"; (( checked >= 4 ))
-' || fail "environment scrubbing"
+# Container root has no CAP_SYS_PTRACE, so each service's environment is read as its own user.
+checked=0
+for user in owui searxng tika postgres; do
+  out=$(docker exec -u "$user" owui bash -c '
+    n=0
+    for p in /proc/[0-9]*; do
+      [[ -O $p && $p != /proc/$$ ]] || continue
+      env=$(tr "\0" "\n" 2>/dev/null < "$p/environ") || continue
+      [[ -n $env ]] || continue
+      if grep -qE "^(RUNPOD_API_KEY|PUBLIC_KEY|HF_TOKEN)=" <<< "$env"; then echo "LEAK $p"; exit 0; fi
+      [[ $(tr "\0" " " < "$p/cmdline") == *"for p in /proc"* ]] || n=$((n+1))
+    done
+    echo "$n"')
+  [[ "$out" =~ ^[0-9]+$ ]] || fail "pod credentials visible to $user: $out"
+  (( out >= 1 )) || fail "could not inspect any $user process"
+  checked=$((checked + out))
+done
+echo "checked $checked service processes"
 for port in 8000 8888 9998; do
   docker exec owui bash -c "! ss -ltnH 'sport = :$port' | grep -vE '127\.0\.0\.1|\[::ffff:127\.0\.0\.1\]|\[::1\]' | grep -q ." || fail "port $port is not loopback-only"
 done
