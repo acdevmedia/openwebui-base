@@ -10,6 +10,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(os.environ.get('OWUI_ROOT', '/workspace'))
+STATE = Path(os.environ.get('OWUI_STATE_DIR') or ROOT)
 HOME = Path(os.environ.get('OWUI_HOME', '/opt/owui'))
 OUT = Path(os.environ.get('OWUI_WEBUI_ENV_FILE', '/run/owui/webui.env'))
 EMBEDDING_KEY = 'rag.embedding_model'
@@ -178,7 +179,7 @@ def main():
     served = subprocess.check_output(['/usr/bin/python3', str(HOME / 'bin/owui-manifest'), 'get', manifest,
                                       'model.served_name'], text=True).strip()
     try:
-        webui, machines = build_env(env, served, ROOT / 'secrets', env.get('OWUI_INFERENCE', 'enabled') != 'disabled')
+        webui, machines = build_env(env, served, STATE / 'secrets', env.get('OWUI_INFERENCE', 'enabled') != 'disabled')
         if not reconcile(webui, machines, env):
             webui.update(admin_env(env))
     except ValueError as e:

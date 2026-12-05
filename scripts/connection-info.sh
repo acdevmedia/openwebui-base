@@ -10,4 +10,5 @@ ca="$OWUI_ROOT/config/postgres-ca.crt"
 log "app db:    psql \"host=$host port=$p5432 dbname=openwebui user=owui_app sslmode=verify-ca sslrootcert=postgres-ca.crt\""
 if vector_separate; then p=${RUNPOD_TCP_PORT_5433:-<mapped-port-5433>}; else p=$p5432; fi
 log "vector db: psql \"host=$host port=$p dbname=openwebui_vectors user=owui_vector sslmode=verify-ca sslrootcert=postgres-ca.crt\""
+local_state && log "databases are on local disk; backups in $DB_BACKUPS"
 log "passwords: $SECRETS/pg-app-password and pg-vector-password (or your RunPod secrets)"

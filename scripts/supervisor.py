@@ -2,7 +2,7 @@
 """Small process supervisor that does not need to be PID 1 (Runpod runs its own init there).
 
 Kinds:
-  oneshot  must succeed before dependents start; failure stops the container
+  oneshot  must succeed before dependents start; failure leaves them unstarted
   service  restarted when it fails; exit 0 = intentionally off, 125 = give up, 99 = stop everything
   task     runs once; its failure is logged and nothing else happens
 Shutdown stops dependents before their dependencies.
@@ -61,14 +61,43 @@ def table():
         Service('hub-proxy', sh('start-hub-proxy.sh'), deps=['storage']),
         Service('model-download', sh('run-download.sh'), 'oneshot', ['storage']),
         Service('vllm', sh('start-inference.sh'), deps=['model-download', 'secrets'], max_fast_failures=3),
+        # Stopped after Open WebUI and before PostgreSQL, so its last backup sees every write.
+        Service('db-backup', sh('db-backup.sh'), deps=['postgres', 'postgres-vector']),
         Service('openwebui', sh('run-openwebui.sh'),
-                deps=['postgres', 'postgres-vector', 'tika', 'searxng', 'model-download', 'secrets']),
+                deps=['db-backup', 'tika', 'searxng', 'model-download', 'secrets']),
         Service('ready', sh('mark-ready.sh'), 'task', ['openwebui']),
     ]
 
 
 def log(message):
     print(f'[supervisor] {message}', flush=True)
+
+
+def holds_permissions(directory):
+    """Can this filesystem change owners and keep modes? Runpod's shared /workspace cannot."""
+    probe = Path(directory) / '.permission-probe'
+    try:
+        probe.write_text('')
+        os.chmod(probe, 0o600)
+        os.chown(probe, 1001, 1001)
+        info = probe.stat()
+        return (info.st_mode & 0o777) == 0o600 and info.st_uid == 1001
+    except OSError:
+        return False
+    finally:
+        probe.unlink(missing_ok=True)
+
+
+def state_dir(env):
+    """Where databases and secrets live: on the volume if it can protect them, else on local disk."""
+    root = env.get('OWUI_ROOT', '/workspace')
+    mode = env.get('OWUI_DB_STORAGE', 'auto')
+    if mode not in ('auto', 'volume', 'local'):
+        raise SystemExit('OWUI_DB_STORAGE must be auto, volume or local')
+    Path(root).mkdir(parents=True, exist_ok=True)
+    if mode == 'local' or (mode == 'auto' and not holds_permissions(root)):
+        return env.get('OWUI_LOCAL_STATE', '/var/lib/owui')
+    return root
 
 
 class Supervisor:
@@ -95,9 +124,9 @@ class Supervisor:
             if code == 0:
                 s.state = 'done'
             else:
+                # Staying up avoids a restart loop and keeps this message at the end of the log.
                 s.state = 'off'
-                log(f'{s.name} failed with status {code}; stopping')
-                self.halt(1)
+                log(f'ERROR: {s.name} failed with status {code}. Startup stopped here; fix the cause above and restart the pod.')
         elif s.kind == 'task':
             s.state = 'done'
             if code:
@@ -217,6 +246,10 @@ def main(argv):
     for stale in [RUN / 'ready', *(RUN / 'control').glob('*')]:
         stale.unlink(missing_ok=True)
     (RUN / 'supervisor.pid').write_text(str(os.getpid()))
+    os.environ['OWUI_STATE_DIR'] = state = state_dir(os.environ)
+    (RUN / 'state-dir').write_text(state)
+    if state != os.environ.get('OWUI_ROOT', '/workspace'):
+        log(f'the volume cannot protect database files; databases and keys are in {state} and backed up to the volume')
     return Supervisor(table()).run()
 
 

@@ -58,6 +58,8 @@ BGE-M3 and BGE reranker v2-m3 are downloaded at pinned revisions, and Open WebUI
 
 ## Storage
 
+**Volumes that cannot hold permissions** (Runpod's shared `/workspace` is one: `chown` is refused and file modes are ignored) cannot run PostgreSQL. This is detected at start. Databases and keys then live on the pod's local disk (`/var/lib/owui`), and are copied to `/workspace/db-backups/` every 10 minutes (`OWUI_BACKUP_INTERVAL`) and on shutdown. A new pod restores them. **A crash or forced kill can lose up to one interval of changes.** The backups, including a copy of the keys, are readable by any process in the pod, so treat the volume as sensitive. `OWUI_DB_STORAGE=volume|local` overrides detection.
+
 `/workspace/{models,openwebui,postgres,postgres-vector,terminal,config,secrets,logs,backups}`. Raw KV cache is not persisted.
 
 ## Development

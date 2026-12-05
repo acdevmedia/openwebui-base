@@ -4,7 +4,12 @@ set -Eeuo pipefail
 
 OWUI_HOME="${OWUI_HOME:-/opt/owui}"
 OWUI_ROOT="${OWUI_ROOT:-/workspace}"
-SECRETS="$OWUI_ROOT/secrets"
+# Set by the supervisor; the file covers shells opened with SSH.
+OWUI_STATE_DIR="${OWUI_STATE_DIR:-$(cat /run/owui/state-dir 2>/dev/null || echo "$OWUI_ROOT")}"
+export OWUI_STATE_DIR
+SECRETS="$OWUI_STATE_DIR/secrets"
+DB_BACKUPS="$OWUI_ROOT/db-backups"
+local_state() { [[ "$OWUI_STATE_DIR" != "$OWUI_ROOT" ]]; }
 MANIFEST="${OWUI_MANIFEST:-$OWUI_HOME/model.yaml}"
 PGBIN=/usr/lib/postgresql/18/bin
 PGSOCK=/run/postgresql
@@ -31,7 +36,7 @@ local_app_db() { [[ -z "$(env_value OWUI_DATABASE_URL 2>/dev/null)" ]]; }
 local_vector_db() { [[ -z "$(env_value OWUI_PGVECTOR_DB_URL 2>/dev/null)" ]]; }
 vector_separate() { [[ "${PG_VECTOR_SEPARATE:-false}" == true ]]; }
 vector_port() { if vector_separate; then echo 5433; else echo 5432; fi; }
-pg_datadir() { if [[ "$1" == vector ]]; then echo "$OWUI_ROOT/postgres-vector/data"; else echo "$OWUI_ROOT/postgres/data"; fi; }
+pg_datadir() { if [[ "$1" == vector ]]; then echo "$OWUI_STATE_DIR/postgres-vector/data"; else echo "$OWUI_STATE_DIR/postgres/data"; fi; }
 
 # Run a command with only the named variables (and PATH) in its environment.
 # Usage: clean_env VAR1 VAR2=value ... -- command args

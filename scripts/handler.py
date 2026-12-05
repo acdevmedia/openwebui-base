@@ -34,7 +34,7 @@ async def smoke_test(request):
     payload = payload.get('input', payload)
     if payload != {'healthcheck': True}:
         raise web.HTTPBadRequest(text='Only {"healthcheck": true} is supported; use Open WebUI to chat.')
-    path = os.path.join(os.environ.get('OWUI_ROOT', '/workspace'), 'secrets/vllm-api-key')
+    path = os.path.join(os.environ.get('OWUI_STATE_DIR') or os.environ.get('OWUI_ROOT', '/workspace'), 'secrets/vllm-api-key')
     try:
         with open(path) as f:
             key = f.read().strip()

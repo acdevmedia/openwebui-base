@@ -8,4 +8,4 @@ fi
 for p in "${PORT:-8081}" "$PORT_HEALTH"; do
   [[ "$p" =~ ^[0-9]+$ && "$p" != 8000 && "$p" != 8080 ]] || die "PORT and PORT_HEALTH must be free ports (not 8000 or 8080)"
 done
-clean_env HOME=/tmp OWUI_ROOT PORT PORT_HEALTH -- /usr/bin/python3 -u "$OWUI_HOME/scripts/handler.py"
+clean_env HOME=/tmp OWUI_ROOT OWUI_STATE_DIR PORT PORT_HEALTH -- /usr/bin/python3 -u "$OWUI_HOME/scripts/handler.py"

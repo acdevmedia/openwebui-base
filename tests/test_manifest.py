@@ -210,10 +210,27 @@ class Supervise(unittest.TestCase):
             self.assertLess(lines.index('stop-web'), lines.index('stop-db'))
             self.assertEqual(s.exit_code, 0)
 
-    def test_failed_oneshot_and_halt_stop_everything(self):
-        for service in (sup.Service('x', ['false'], 'oneshot'), sup.Service('x', ['bash', '-c', 'exit 99'])):
-            s = self.run_table([service, sup.Service('y', ['true'], deps=['x'])], lambda s: False)
-            self.assertEqual(s.exit_code, 1)
+    def test_failed_oneshot_waits_without_exiting(self):
+        s = sup.Supervisor([sup.Service('x', ['false'], 'oneshot'), sup.Service('y', ['true'], deps=['x'])], grace=1)
+        for _ in range(50):
+            s.reap()
+            s.start_ready()
+            time.sleep(0.01)
+        self.assertFalse(s.stopping)
+        self.assertEqual(s.services['y'].state, 'waiting')
+
+    def test_halt_code_stops_everything(self):
+        s = self.run_table([sup.Service('x', ['bash', '-c', 'exit 99'])], lambda s: False)
+        self.assertEqual(s.exit_code, 1)
+
+    def test_state_directory_choice(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(sup.state_dir({'OWUI_ROOT': d, 'OWUI_DB_STORAGE': 'volume'}), d)
+            self.assertEqual(sup.state_dir({'OWUI_ROOT': d, 'OWUI_DB_STORAGE': 'local'}), '/var/lib/owui')
+            if os.geteuid():  # an unprivileged user cannot chown, like Runpod's volume
+                self.assertEqual(sup.state_dir({'OWUI_ROOT': d}), '/var/lib/owui')
+        with self.assertRaises(SystemExit):
+            sup.state_dir({'OWUI_DB_STORAGE': 'x'})
 
     def test_real_table_is_consistent(self):
         sup.Supervisor(sup.table())

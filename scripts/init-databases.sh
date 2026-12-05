@@ -9,8 +9,9 @@ stop_temp() { as_pg pg_ctl -D "$running_data" -m fast -w stop >/dev/null; }
 
 init_instance() { # instance port db:role...
   local instance=$1 port=$2; shift 2
-  local data; data=$(pg_datadir "$instance")
+  local data fresh=false; data=$(pg_datadir "$instance")
   if [[ ! -s "$data/PG_VERSION" ]]; then
+    fresh=true
     log "initialising $instance cluster in $data"
     as_pg initdb -D "$data" -E UTF8 --locale=C.UTF-8 --data-checksums --auth-local=peer --auth-host=scram-sha-256 >/dev/null
   fi
@@ -65,6 +66,15 @@ SQL
       fi
     } | as_pg psql -X -q -t -v ON_ERROR_STOP=1 -h "$PGSOCK" -p "$port" -d postgres | sed '/^[[:space:]]*$/d; s/^ */[postgres-init] /'
     log "database $db ready for role $role"
+    if local_state && $fresh && [[ -s "$DB_BACKUPS/$db.dump" ]]; then
+      # An empty database must never be started (and later backed up) in place of a failed restore.
+      if ! as_pg pg_restore -h "$PGSOCK" -p "$port" --clean --if-exists --exit-on-error -d "$db" < "$DB_BACKUPS/$db.dump"; then
+        as_pg pg_ctl -D "$data" -m fast -w stop >/dev/null; trap - EXIT
+        rm -rf "$data"
+        die "could not restore $db from $DB_BACKUPS/$db.dump (the previous backup is $db.dump.prev); startup stopped"
+      fi
+      log "restored $db from the backup of $(date -u -r "$DB_BACKUPS/$db.dump" +%FT%TZ)"
+    fi
   done
   as_pg pg_ctl -D "$data" -m fast -w stop >/dev/null
   trap - EXIT
@@ -77,3 +87,4 @@ if local_vector_db; then
 fi
 if (( ${#main_pairs[@]} )); then init_instance main 5432 "${main_pairs[@]}"; else log "no bundled database on 5432 (external URLs)"; fi
 if (( ${#vector_pairs[@]} )); then init_instance vector 5433 "${vector_pairs[@]}"; fi
+touch /run/owui/db-restored

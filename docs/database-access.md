@@ -40,6 +40,10 @@ Connect to `127.0.0.1:5432`. A VPN or Runpod private networking works too if its
 
 `/opt/owui/bin/backup.sh` dumps each database. `restore.sh <file> <database> --yes` replaces objects in that database. The extension is upgraded with `ALTER EXTENSION vector UPDATE` at start. A data directory from another PostgreSQL major version is refused: dump and restore.
 
+## Where the data lives
+
+On volumes that ignore file permissions (Runpod's shared `/workspace`), PostgreSQL runs on local disk and is backed up to `/workspace/db-backups/`; see the main README. Passwords you did not set are then in `/var/lib/owui/secrets/`.
+
 ## One pod per volume
 
 A lease file in `/workspace/postgres/` stops a second pod from opening the same data directory. Stale leases expire after 2 minutes. It is a safeguard, not a distributed lock; do not attach one volume to two pods.

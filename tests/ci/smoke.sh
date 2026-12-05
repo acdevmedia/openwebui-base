@@ -172,8 +172,34 @@ docker stop -t 90 owui >/dev/null
 printf '{"holder":"another-pod","heartbeat":%s}' "$(date +%s)" | sudo tee "$ws/postgres/.lease" >/dev/null
 since=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 docker start owui >/dev/null
-for _ in $(seq 60); do [[ $(docker inspect -f '{{.State.Running}}' owui) == false ]] && break; sleep 2; done
+for _ in $(seq 60); do logged 'the volume is in use by' --since "$since" && break; sleep 2; done
 logged 'the volume is in use by' --since "$since" || fail "foreign lease was not refused"
+sleep 10
 ! logged 'database system is ready' --since "$since" || fail "PostgreSQL started despite a foreign lease"
+[[ $(docker inspect -f '{{.State.Running}}' owui) == true ]] || fail "a startup error must not exit the container"
 pass "foreign database lease refused"
+# ---- volume without POSIX permissions: databases on local disk, backed up and restored ----
+ws2=$work/ws2; mkdir -p "$ws2"; sudo cp -a "$ws/models" "$ws2/"   # reuse the downloaded models
+start_local() {
+  docker rm -f owui >/dev/null 2>&1 || true
+  docker run -d --init --name owui --hostname owui-local -v "$ws2:/workspace" -p 127.0.0.1:18080:8080 \
+    -e OWUI_INFERENCE=disabled -e OWUI_DB_STORAGE=local -e OWUI_BACKUP_INTERVAL=3600 \
+    -e WEBUI_ADMIN_EMAIL=ci@example.com -e WEBUI_ADMIN_PASSWORD="$admin_password" "$image" >/dev/null
+  follow
+  wait_ready 1
+}
+sql() { docker exec owui setpriv --reuid=postgres --regid=postgres --clear-groups psql -tAX -d openwebui -c "$1"; }
+start_local
+[[ $(sql 'show data_directory') == /var/lib/owui/postgres/data ]] || fail "database is not on local disk"
+sql 'create table ci_marker(v int); insert into ci_marker values (7431)' >/dev/null
+key=$(docker exec owui cat /var/lib/owui/secrets/webui-secret-key); echo "::add-mask::$key"
+docker stop -t 90 owui >/dev/null
+logged 'final backup before shutdown' || fail "no backup on shutdown"
+sudo test -s "$ws2/db-backups/openwebui.dump" && sudo test -s "$ws2/db-backups/openwebui_vectors.dump" || fail "backup files missing"
+start_local   # a brand new container: empty local disk, same volume
+logged 'restored openwebui from the backup' || fail "database was not restored"
+[[ $(sql 'select v from ci_marker') == 7431 ]] || fail "restored data is missing"
+[[ $(docker exec owui cat /var/lib/owui/secrets/webui-secret-key) == "$key" ]] || fail "keys were not restored"
+token=$(signin); [[ -n "$token" && "$token" != null ]] || fail "admin cannot sign in after restore"
+pass "local-disk databases are backed up on shutdown and restored into a new container"
 echo "ALL SMOKE TESTS PASSED"

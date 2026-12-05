@@ -127,7 +127,7 @@ def main():
         for future in [pool.submit(fetch, cache, spec, token) for cache, spec in jobs]:
             future.result()
     # The embedding cache is read by the unprivileged WebUI user.
-    subprocess.run(['chmod', '-R', 'a+rX', str(EMB_CACHE)], check=True)
+    subprocess.run(['chmod', '-R', 'a+rX', str(EMB_CACHE)], check=False)  # some volumes refuse chmod
     if llm:
         Path('/run/owui/model-path').write_text(str(snapshot_dir(LLM_CACHE, llm)))
     log('all model files present')
